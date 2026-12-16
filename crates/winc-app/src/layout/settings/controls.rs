@@ -13,6 +13,7 @@ impl Setting {
                 | Setting::TerminalStartFolder
                 | Setting::EditorRulers
                 | Setting::WordSeparators
+                | Setting::CaretKittyColor
                 | Setting::FilesExclude
                 | Setting::AiHeader(_)
                 | Setting::GithubToken
@@ -38,7 +39,8 @@ impl Setting {
     pub fn is_plain_text(self) -> bool {
         self.is_ai_text()
             || self.is_markdown_image()
-            || matches!(self, Setting::TerminalStartFolder | Setting::WordSeparators)
+            || matches!(self, Setting::TerminalStartFolder | Setting::WordSeparators
+            | Setting::CaretKittyColor)
     }
 
     /// 是否为插件的文件或文件夹设置：输入框右端带「浏览」按钮。
@@ -110,6 +112,14 @@ impl Setting {
             | Setting::UiSize
             | Setting::FontWeight
             | Setting::BackgroundOpacity
+            | Setting::CaretAnimDuration
+            | Setting::CaretNeovideLead
+            | Setting::CaretNeovideTrail
+            | Setting::CaretNeovideOpacity
+            | Setting::CaretKittyFast
+            | Setting::CaretKittySlow
+            | Setting::CaretKittyThreshold
+            | Setting::CaretKittyOpacity
             | Setting::TerminalSize
             | Setting::TerminalFontWeight
             | Setting::MarkdownSize
@@ -244,6 +254,7 @@ impl Setting {
             | Setting::TerminalStartFolder
             | Setting::EditorRulers
             | Setting::WordSeparators
+            | Setting::CaretKittyColor
             | Setting::FilesExclude
             | Setting::AiBaseUrl
             | Setting::AiModel
@@ -281,6 +292,7 @@ impl Setting {
             | Setting::TerminalCursorStyle
             | Setting::TerminalTheme
             | Setting::SmoothCaret
+            | Setting::CursorVfx
             | Setting::TerminalRightClick
             | Setting::GitOpenWorktree
             | Setting::GitLogPlacement
@@ -452,14 +464,15 @@ pub(crate) fn font_menu_button(control: Rect) -> Rect {
 }
 
 /// 返回模式分段控件的宽度：各段加上段间距和底槽的内边距。
-pub(super) fn segmented_width() -> f32 {
-    let n = SETTINGS_SEGMENT_W.len() as f32;
-    let w: f32 = SETTINGS_SEGMENT_W.iter().sum();
+pub(super) fn segmented_width_sized(segment_w: [f32; 3]) -> f32 {
+    let n = segment_w.len() as f32;
+    let w: f32 = segment_w.iter().sum();
     w + (n - 1.0) * SEGMENT_SPACING + 4.0
 }
 
 /// 返回一行中控件的位置：靠右、垂直居中；主题缩略图占满控件区的高度。
-pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
+pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool, m: &SettingsMetrics) -> Rect {
+    let seg_w = segmented_width_sized(m.segment_w);
     let (w, h) = match setting.control() {
         // 「添加请求头…」「添加变量…」输入时排在组内，换成与命令同宽的输入框。
         SettingControl::Action
@@ -469,15 +482,13 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
                     Setting::AddAiHeader | Setting::AddRemoteEnv | Setting::AddHostEnv
                 ) =>
         {
-            (SETTINGS_COMMAND_W, SETTINGS_CONTROL_H)
+            (m.command_w, m.control_h)
         }
         // 整行都可点击。
         SettingControl::Action | SettingControl::Search => return row,
         // 与「外观」页同一组的模式分段控件同宽。
-        SettingControl::Font => (segmented_width(), SETTINGS_CONTROL_H),
-        SettingControl::Choice if setting == Setting::Language => {
-            (segmented_width(), SETTINGS_CONTROL_H)
-        }
+        SettingControl::Font => (seg_w, m.control_h),
+        SettingControl::Choice if setting == Setting::Language => (seg_w, m.control_h),
         // 需要填写参数或地址的命令项在编辑时换成较宽的输入框。
         SettingControl::Command
             if editing
@@ -489,31 +500,27 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
                         | Setting::Proxy
                 ) =>
         {
-            (SETTINGS_COMMAND_W, SETTINGS_CONTROL_H)
+            (m.command_w, m.control_h)
         }
         SettingControl::Command | SettingControl::Choice | SettingControl::Link => {
-            (SETTINGS_CHOICE_W, SETTINGS_CONTROL_H)
+            (m.choice_w, m.control_h)
         }
         // 产品信息铺满整行。
         SettingControl::Product | SettingControl::Preview => return row,
         SettingControl::Checks => return plugins::checks_rect(row),
-        SettingControl::Button if setting == Setting::CommunityRefresh => {
-            (SETTINGS_CONTROL_H, SETTINGS_CONTROL_H)
-        }
-        SettingControl::Button if setting == Setting::CommunityLoad => {
-            (SETTINGS_CHOICE_W, SETTINGS_CONTROL_H)
-        }
+        SettingControl::Button if setting == Setting::CommunityRefresh => (m.control_h, m.control_h),
+        SettingControl::Button if setting == Setting::CommunityLoad => (m.choice_w, m.control_h),
         SettingControl::Button
             if matches!(
                 setting,
                 Setting::CommunityPlugin(_) | Setting::PluginLog(_) | Setting::PluginRun(..)
             ) =>
         {
-            (76.0, SETTINGS_CONTROL_H)
+            ((76.0 * m.scale).round(), m.control_h)
         }
-        SettingControl::Button => (SETTINGS_BUTTON_W, SETTINGS_CONTROL_H),
-        SettingControl::Switch => (SETTINGS_SWITCH_W, SETTINGS_SWITCH_H),
-        SettingControl::Stepper => (SETTINGS_STEP_W * 2.0 + SETTINGS_VALUE_W, SETTINGS_CONTROL_H),
+        SettingControl::Button => (m.button_w, m.control_h),
+        SettingControl::Switch => (m.switch_w, m.switch_h),
+        SettingControl::Stepper => (m.step_w * 2.0 + m.value_w, m.control_h),
         // 没有名称（组标题就是名称），缩略图排满整行。
         SettingControl::ThemeList => {
             return row.inset(SETTINGS_INSET, THEME_GRID_PAD);
@@ -521,7 +528,7 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
         SettingControl::AppIcons => {
             return row.inset(SETTINGS_INSET, ICON_GRID_PAD);
         }
-        SettingControl::Themes => (segmented_width(), SETTINGS_CONTROL_H),
+        SettingControl::Themes => (seg_w, m.control_h),
     };
     // 控件宽度不超过行宽减去左右内边距，并给左侧名称至少留出 80 像素。
     let w = w.min((row.w - SETTINGS_INSET * 2.0 - 80.0).max(0.0));
@@ -533,7 +540,7 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
         SettingControl::Font | SettingControl::Command if !editing => SETTINGS_GLYPH_PAD,
         // 已安装插件行和插件设置页标题行的开关左移，行末留给操作菜单「⋯」。
         _ if matches!(setting, Setting::Plugin(_) | Setting::PluginHeader(_)) => {
-            -(SETTINGS_CONTROL_H + SETTINGS_INSET)
+            -(m.control_h + SETTINGS_INSET)
         }
         _ => 0.0,
     };
@@ -559,11 +566,12 @@ pub struct StepperParts {
 impl StepperParts {
     /// 根据控件的矩形 `control` 计算减号、数值和加号的位置。
     pub fn new(control: Rect) -> StepperParts {
-        let minus = Rect::new(control.x, control.y, SETTINGS_STEP_W, control.h);
+        let step_w = control.h;
+        let minus = Rect::new(control.x, control.y, step_w, control.h);
         let plus = Rect::new(
-            control.right() - SETTINGS_STEP_W,
+            control.right() - step_w,
             control.y,
-            SETTINGS_STEP_W,
+            step_w,
             control.h,
         );
         let value = Rect::new(
@@ -692,11 +700,15 @@ pub fn icon_thumb(tile: Rect) -> Rect {
 ///
 /// `index` 不小于 3（即超出 `SETTINGS_SEGMENT_W` 的长度）时 panic。
 pub fn theme_segment(control: Rect, index: usize) -> Rect {
-    let before: f32 = SETTINGS_SEGMENT_W[..index].iter().sum();
+    let total_base: f32 = SETTINGS_SEGMENT_W.iter().sum();
+    let total_cur =
+        (control.w - (SETTINGS_SEGMENT_W.len() as f32 - 1.0) * SEGMENT_SPACING - 4.0).max(0.0);
+    let seg_w = |i: usize| (SETTINGS_SEGMENT_W[i] / total_base * total_cur).round();
+    let before: f32 = (0..index).map(seg_w).sum();
     Rect::new(
         control.x + 2.0 + before + index as f32 * SEGMENT_SPACING,
         control.y + 2.0,
-        SETTINGS_SEGMENT_W[index],
+        seg_w(index),
         control.h - 4.0,
     )
 }
@@ -740,6 +752,7 @@ pub(super) fn row_height(
     setting: Setting,
     (row, editing, described): (Rect, bool, bool),
     themes: &Themes,
+    m: &SettingsMetrics,
     measure: &mut dyn FnMut(&str) -> f32,
 ) -> f32 {
     match setting.control() {
@@ -752,17 +765,17 @@ pub(super) fn row_height(
             if !matches!(setting, Setting::TerminalShell | Setting::HostShell)
                 && !setting.is_text_field() =>
         {
-            SETTINGS_ROW_TALL
+            m.row_tall
         }
-        SettingControl::Preview => 104.0,
-        SettingControl::Product => SETTINGS_PRODUCT_H,
+        SettingControl::Preview => (104.0 * m.scale).round(),
+        SettingControl::Product => m.product_h,
         _ => match setting.description().filter(|_| described) {
             Some(text) => {
-                let room = description_room(row, control_rect(setting, row, editing));
+                let room = description_room(row, control_rect(setting, row, editing, m));
                 let lines = description_lines(setting, &text, room, measure).len();
-                SETTINGS_ROW_TALL + lines.saturating_sub(1) as f32 * SETTINGS_DESC_LINE
+                m.row_tall + lines.saturating_sub(1) as f32 * m.desc_line
             }
-            None => SETTINGS_ROW,
+            None => m.row,
         },
     }
 }

@@ -123,12 +123,45 @@ impl App {
                 self.config.ai_timeout.unwrap_or(Config::AI_TIMEOUT) as f32,
                 Config::AI_TIMEOUT_RANGE,
             ),
+            Setting::CaretAnimDuration => (
+                self.config.cursor_animation.duration_ms() as f32,
+                winc_config::CursorAnimationConfig::DURATION_RANGE,
+            ),
+            Setting::CaretNeovideLead => (
+                self.config.cursor_animation.neovide_lead_ms() as f32,
+                winc_config::CursorAnimationConfig::NEOVIDE_LEAD_RANGE,
+            ),
+            Setting::CaretNeovideTrail => (
+                self.config.cursor_animation.neovide_trail_ms() as f32,
+                winc_config::CursorAnimationConfig::NEOVIDE_TRAIL_RANGE,
+            ),
+            Setting::CaretNeovideOpacity => (
+                (self.config.cursor_animation.neovide_opacity() * 100.0).round(),
+                winc_config::CursorAnimationConfig::NEOVIDE_OPACITY_PCT_RANGE,
+            ),
+            Setting::CaretKittyFast => (
+                self.config.cursor_animation.kitty_fast_ms() as f32,
+                winc_config::CursorAnimationConfig::KITTY_FAST_RANGE,
+            ),
+            Setting::CaretKittySlow => (
+                self.config.cursor_animation.kitty_slow_ms() as f32,
+                winc_config::CursorAnimationConfig::KITTY_SLOW_RANGE,
+            ),
+            Setting::CaretKittyThreshold => (
+                self.config.cursor_animation.kitty_threshold() as f32,
+                winc_config::CursorAnimationConfig::KITTY_THRESHOLD_RANGE,
+            ),
+            Setting::CaretKittyOpacity => (
+                (self.config.cursor_animation.kitty_opacity() * 100.0).round(),
+                winc_config::CursorAnimationConfig::KITTY_OPACITY_PCT_RANGE,
+            ),
             _ => return (String::new(), true, true),
         };
 
         let text = match setting {
             Setting::EditorLineHeight => line_height_text(value),
             Setting::MaxTabs if value == 0.0 => t!("settings-max-tabs-unlimited").to_owned(),
+            Setting::CaretNeovideOpacity | Setting::CaretKittyOpacity => format!("{value:.0}%"),
             _ => format!("{value:.0}"),
         };
         (text, value <= *range.start(), value >= *range.end())
@@ -231,6 +264,46 @@ impl App {
                     Config::AI_TIMEOUT_RANGE,
                     up,
                 ));
+            }
+            Setting::CaretAnimDuration => {
+                let cur = self.config.cursor_animation.duration_ms();
+                let next = if up { cur + 20 } else { cur.saturating_sub(20) }.clamp(40, 300);
+                self.config.cursor_animation.duration = Some(next);
+            }
+            Setting::CaretNeovideLead => {
+                let cur = self.config.cursor_animation.neovide_lead_ms();
+                let next = if up { cur + 10 } else { cur.saturating_sub(10) }.clamp(20, 120);
+                self.config.cursor_animation.neovide.lead_ms = Some(next);
+            }
+            Setting::CaretNeovideTrail => {
+                let cur = self.config.cursor_animation.neovide_trail_ms();
+                let next = if up { cur + 15 } else { cur.saturating_sub(15) }.clamp(60, 350);
+                self.config.cursor_animation.neovide.trail_ms = Some(next);
+            }
+            Setting::CaretNeovideOpacity => {
+                let cur = (self.config.cursor_animation.neovide_opacity() * 100.0).round();
+                let next = (cur + if up { 5.0 } else { -5.0 }).clamp(20.0, 100.0);
+                self.config.cursor_animation.neovide.opacity = Some(next / 100.0);
+            }
+            Setting::CaretKittyFast => {
+                let cur = self.config.cursor_animation.kitty_fast_ms();
+                let next = if up { cur + 10 } else { cur.saturating_sub(10) }.clamp(20, 180);
+                self.config.cursor_animation.kitty.fast_ms = Some(next);
+            }
+            Setting::CaretKittySlow => {
+                let cur = self.config.cursor_animation.kitty_slow_ms();
+                let next = if up { cur + 20 } else { cur.saturating_sub(20) }.clamp(80, 500);
+                self.config.cursor_animation.kitty.slow_ms = Some(next);
+            }
+            Setting::CaretKittyThreshold => {
+                let cur = self.config.cursor_animation.kitty_threshold();
+                let next = if up { cur + 1 } else { cur.saturating_sub(1) }.clamp(0, 10);
+                self.config.cursor_animation.kitty.threshold = Some(next);
+            }
+            Setting::CaretKittyOpacity => {
+                let cur = (self.config.cursor_animation.kitty_opacity() * 100.0).round();
+                let next = (cur + if up { 5.0 } else { -5.0 }).clamp(10.0, 100.0);
+                self.config.cursor_animation.kitty.opacity = Some(next / 100.0);
             }
             _ => return,
         }

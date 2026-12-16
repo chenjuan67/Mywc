@@ -528,6 +528,7 @@ fn draw_file_row(
         let diag_end = text_x + frame.measure(Font::ui(app.fonts.ui), &name);
         draw_diag_wave(
             p,
+            app.config.diagnostic_underline.unwrap_or_default(),
             frame,
             app.file_diagnostics(&entry.path).severity(),
             (text_x, diag_end),

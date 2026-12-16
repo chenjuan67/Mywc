@@ -1103,7 +1103,7 @@ impl App {
         let blinks = if self.focus == Focus::Terminal {
             (self.terminal.tab()).is_none_or(|tab| self.terminal_cursor(tab.cursor).1)
         } else {
-            self.config.cursor_blinking != Some(false)
+            self.config.cursor_blinking == Some(true)
         };
         let blinking = blinks && now.duration_since(self.blink.epoch) < BLINK_STOP;
 

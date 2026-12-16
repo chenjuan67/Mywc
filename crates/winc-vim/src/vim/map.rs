@@ -11,10 +11,17 @@ use crate::key::Key;
 /// 映射的右侧。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mapped {
-    /// 一串按键，执行时不再经过映射。
+    /// 一串按键。
     Keys(Vec<Key>),
     /// 宿主的命令名。
     Command(String),
+    /// 先执行一串按键，再依次执行若干宿主命令。
+    Sequence {
+        /// 先执行的按键序列，可为空。
+        keys: Vec<Key>,
+        /// 依次执行的宿主命令名列表。
+        commands: Vec<String>,
+    },
 }
 
 /// 一条映射。
@@ -26,6 +33,8 @@ pub struct Mapping {
     pub keys: Vec<Key>,
     /// 右侧。
     pub to: Mapped,
+    /// 是否允许递归展开映射。
+    pub remap: bool,
 }
 
 impl Shared {
@@ -37,20 +46,26 @@ impl Shared {
 }
 
 impl Vim {
-    /// 是否保存着按键、正在等待映射的后续按键。
+    /// 是否保存着按键、正在等待映射或 EasyMotion 前缀的后续按键。
     pub fn awaits_mapping(&self) -> bool {
-        !self.mapped.is_empty()
+        !self.mapped.is_empty() || self.awaits_easymotion_prefix()
     }
 
     /// 等待映射的后续按键超时：已保存的按键按现有的映射执行，其余的按原样处理。
     pub fn timeout(&mut self, shared: &mut Shared, host: &mut impl Host) {
         self.map_timeout(shared, host);
+        self.easymotion_prefix_timeout(shared, host);
         self.finish_key(shared, host);
     }
 
-    /// 返回当前可以开始一条映射的模式；正在输入多键命令或其参数时返回 `None`。
+    /// 返回当前可以开始一条映射的模式；正在输入多键命令、参数或 EasyMotion 前缀时返回 `None`。
     fn map_mode(&self) -> Option<Mode> {
-        if self.prompt().is_some() || self.confirm.is_some() || !self.parser.at_start() {
+        if self.prompt().is_some()
+            || self.confirm.is_some()
+            || self.easymotion.is_some()
+            || self.awaits_easymotion_prefix()
+            || !self.parser.at_start()
+        {
             return None;
         }
         Some(match self.mode {
@@ -131,15 +146,29 @@ impl Vim {
             for _ in used.iter().filter(|(_, shown)| *shown) {
                 self.play(host, &Input::Backspace { word: false });
             }
+            let remap = mapping.remap;
             match mapping.to {
                 Mapped::Keys(keys) => {
                     host.begin_group();
-                    self.play_now(shared, host, &keys, false);
+                    self.play_now(shared, host, &keys, remap);
                     host.end_group();
                 }
                 Mapped::Command(name) => {
                     if !host.app(AppCommand::Run(name)) {
                         self.error(host, Message::Unsupported);
+                    }
+                }
+                Mapped::Sequence { keys, commands } => {
+                    if !keys.is_empty() {
+                        host.begin_group();
+                        self.play_now(shared, host, &keys, remap);
+                        host.end_group();
+                    }
+                    for name in commands {
+                        if !host.app(AppCommand::Run(name)) {
+                            self.error(host, Message::Unsupported);
+                            break;
+                        }
                     }
                 }
             }

@@ -29,7 +29,7 @@ use winc_i18n::{LocaleChoice, t};
 
 pub use auto_pairs::{AutoPair, AutoPairs};
 pub use display::{
-    BackgroundFit, BracketGuides, CursorStyle, RenderWhitespace, SmoothCaret, SplitPosition,
+    BackgroundFit, BracketGuides, CursorAnimationConfig, CursorStyle, CursorVfx, DiagnosticUnderline, KittyCaretConfig, NeovideCaretConfig, RenderWhitespace, SmoothCaret, SplitPosition,
     TextWidth,
 };
 pub use fields::set_settings_sections;
@@ -95,6 +95,8 @@ pub struct Config {
     /// 背景图片在底色之上的不透明度（百分比），默认为 15；范围见
     /// [`Config::BACKGROUND_OPACITY_RANGE`]。
     pub ui_background_opacity: Option<f32>,
+    /// 外部文件/目录图标主题名（位于 `icon-themes/<name>/`）或目录路径（`ui.iconTheme`）。
+    pub ui_icon_theme: Option<String>,
     /// 背景图片的显示方式，默认为填充。
     pub ui_background_fit: Option<BackgroundFit>,
     /// 是否用系统的标题栏（配置中的 `"titleBarStyle": "native"`）。
@@ -181,6 +183,10 @@ pub struct Config {
     pub smooth_scrolling: Option<bool>,
     /// 光标移动时滑到新位置的方式，默认为不播放动画。
     pub smooth_caret_movement: Option<SmoothCaret>,
+    /// 光标移动动画参数（`editor.cursorAnimation`）。
+    pub cursor_animation: CursorAnimationConfig,
+    /// Neovide 风格的光标特效（`editor.cursorVfx`）。
+    pub cursor_vfx: Option<CursorVfx>,
     /// 编辑区和差异视图中光标的形状，默认为竖线；开启 Vim 模式时只用于插入模式。
     pub cursor_style: Option<CursorStyle>,
     /// 编辑区和输入框的光标是否闪烁，默认为是；终端光标由 `terminal_cursor_blinking` 决定。
@@ -197,6 +203,8 @@ pub struct Config {
     /// 用标签标出不可见的控制字符（如 VT、FS、STX 等），默认为是。
     pub render_control_characters: Option<bool>,
     /// 在错误和警告所在行的行尾显示说明，并为该行铺一层浅色，默认为否。
+    /// 诊断下划线的形状组合（`editor.diagnosticUnderline`），默认为报错波浪线、警告虚线。
+    pub diagnostic_underline: Option<DiagnosticUnderline>,
     pub inline_diagnostics: Option<bool>,
     /// 悬停说明和诊断卡片优先放在所在行的上方，上方放不下时放在下方，默认为否。
     pub hover_above: Option<bool>,
@@ -362,6 +370,14 @@ pub struct Config {
     pub vim_timeout_len: Option<u32>,
     /// Vim 模式下映射中 `<Leader>` 代表的按键（按键记法），默认为反斜杠。
     pub vim_leader: Option<String>,
+    /// Vim 模式下是否高亮查找匹配，默认为真。
+    pub vim_hl_search: Option<bool>,
+    /// Vim 模式各模式下的光标样式。
+    pub vim_cursor_style: VimCursorStyle,
+    /// Vim 模式下的 EasyMotion 配置。
+    pub vim_easymotion: VimEasyMotion,
+    /// Vim 模式下自动切换输入法的配置。
+    pub vim_auto_switch_im: VimAutoSwitchIm,
     /// Vim 模式下的映射，按配置文件中的顺序。
     pub vim_keys: Vec<VimMapping>,
     /// 是否启用终端模块（编辑区下方的终端面板），默认为否。
@@ -929,6 +945,81 @@ impl VimMapMode {
     ];
 }
 
+/// Vim 模式各模式下的光标样式（`vim.cursorStyle`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct VimCursorStyle {
+    /// 普通模式下的光标样式，默认为块状。
+    pub normal: Option<CursorStyle>,
+    /// 插入模式下的光标样式，默认为竖线（或沿用 `editor.cursorStyle`）。
+    pub insert: Option<CursorStyle>,
+    /// 替换模式下的光标样式，默认为下划线。
+    pub replace: Option<CursorStyle>,
+    /// 可视模式下的光标样式，默认为块状。
+    pub visual: Option<CursorStyle>,
+}
+
+impl VimCursorStyle {
+    /// 是否全部未设置。
+    pub fn is_empty(&self) -> bool {
+        self.normal.is_none()
+            && self.insert.is_none()
+            && self.replace.is_none()
+            && self.visual.is_none()
+    }
+}
+
+/// Vim 模式下的 EasyMotion 配置（`vim.easymotion`）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VimEasyMotion {
+    /// 是否启用 EasyMotion，默认为否。
+    pub enabled: Option<bool>,
+    /// 跳转标记使用的按键集合。
+    pub keys: Option<String>,
+    /// 跳转标记的背景色（`#RRGGBB`）。
+    pub marker_bg: Option<String>,
+    /// 单字符跳转标记的前景色（`#RRGGBB`）。
+    pub marker_fg_one: Option<String>,
+    /// 双字符跳转标记第一个字符的前景色（`#RRGGBB`）。
+    pub marker_fg_two_first: Option<String>,
+    /// 双字符跳转标记第二个字符的前景色（`#RRGGBB`）。
+    pub marker_fg_two_second: Option<String>,
+}
+
+impl VimEasyMotion {
+    /// 是否全部未设置。
+    pub fn is_empty(&self) -> bool {
+        self.enabled.is_none()
+            && self.keys.is_none()
+            && self.marker_bg.is_none()
+            && self.marker_fg_one.is_none()
+            && self.marker_fg_two_first.is_none()
+            && self.marker_fg_two_second.is_none()
+    }
+}
+
+/// Vim 模式下自动切换输入法的配置（`vim.autoSwitchInputMethod`）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VimAutoSwitchIm {
+    /// 是否启用自动切换输入法，默认为否。
+    pub enable: Option<bool>,
+    /// 回到普通模式时切换到的默认输入法标识（如 Windows 下的 `"1033"`）。
+    pub default_im: Option<String>,
+    /// 获取当前输入法标识的命令（如 `im-select.exe`）。
+    pub obtain_im_cmd: Option<String>,
+    /// 切换输入法的命令模板，`{im}` 会被替换为目标输入法标识。
+    pub switch_im_cmd: Option<String>,
+}
+
+impl VimAutoSwitchIm {
+    /// 是否全部未设置。
+    pub fn is_empty(&self) -> bool {
+        self.enable.is_none()
+            && self.default_im.is_none()
+            && self.obtain_im_cmd.is_none()
+            && self.switch_im_cmd.is_none()
+    }
+}
+
 /// Vim 模式下的一条映射。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VimMapping {
@@ -936,8 +1027,12 @@ pub struct VimMapping {
     pub mode: VimMapMode,
     /// 左侧的按键，按键记法。
     pub keys: String,
-    /// 右侧：按键记法，或命令的英文名。
+    /// 右侧：按键记法，或单条命令名；只执行 `commands` 时可为空。
     pub to: String,
+    /// 在 `to` 之后依次执行的宿主命令名列表。
+    pub commands: Vec<String>,
+    /// 是否允许递归展开映射，默认为否。
+    pub remap: bool,
 }
 
 /// 应用图标的款式（`appIcon`）：底板的颜色，以及右上角的点或最后一笔的点缀色。
@@ -1199,11 +1294,66 @@ impl Config {
     /// 名为 `name` 的设置（节名加键名如 `editor.size`，或顶层的键如 `theme`）是否写了值；
     /// 没有这项设置时为否。
     pub fn is_set(&self, name: &str) -> bool {
-        fields::named(name).is_some_and(|field| (field.write)(self).is_some())
+        match name {
+            "editor.cursorAnimation.duration" => self.cursor_animation.duration.is_some(),
+            "editor.cursorAnimation.neovide.leadMs" => self.cursor_animation.neovide.lead_ms.is_some(),
+            "editor.cursorAnimation.neovide.trailMs" => self.cursor_animation.neovide.trail_ms.is_some(),
+            "editor.cursorAnimation.neovide.opacity" => self.cursor_animation.neovide.opacity.is_some(),
+            "editor.cursorAnimation.kitty.fastMs" => self.cursor_animation.kitty.fast_ms.is_some(),
+            "editor.cursorAnimation.kitty.slowMs" => self.cursor_animation.kitty.slow_ms.is_some(),
+            "editor.cursorAnimation.kitty.threshold" => self.cursor_animation.kitty.threshold.is_some(),
+            "editor.cursorAnimation.kitty.opacity" => self.cursor_animation.kitty.opacity.is_some(),
+            "editor.cursorAnimation.kitty.color" => self
+                .cursor_animation
+                .kitty
+                .color
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty()),
+            _ => fields::named(name).is_some_and(|field| (field.write)(self).is_some()),
+        }
     }
 
     /// 去掉名为 `name` 的设置的值，使它回到默认；其余各项不变。
     pub fn unset(&mut self, name: &str) {
+        match name {
+            "editor.cursorAnimation.duration" => {
+                self.cursor_animation.duration = None;
+                return;
+            }
+            "editor.cursorAnimation.neovide.leadMs" => {
+                self.cursor_animation.neovide.lead_ms = None;
+                return;
+            }
+            "editor.cursorAnimation.neovide.trailMs" => {
+                self.cursor_animation.neovide.trail_ms = None;
+                return;
+            }
+            "editor.cursorAnimation.neovide.opacity" => {
+                self.cursor_animation.neovide.opacity = None;
+                return;
+            }
+            "editor.cursorAnimation.kitty.fastMs" => {
+                self.cursor_animation.kitty.fast_ms = None;
+                return;
+            }
+            "editor.cursorAnimation.kitty.slowMs" => {
+                self.cursor_animation.kitty.slow_ms = None;
+                return;
+            }
+            "editor.cursorAnimation.kitty.threshold" => {
+                self.cursor_animation.kitty.threshold = None;
+                return;
+            }
+            "editor.cursorAnimation.kitty.opacity" => {
+                self.cursor_animation.kitty.opacity = None;
+                return;
+            }
+            "editor.cursorAnimation.kitty.color" => {
+                self.cursor_animation.kitty.color = None;
+                return;
+            }
+            _ => {}
+        }
         let Some(Json::Object(mut root)) = Json::parse(&self.to_json()) else {
             return;
         };

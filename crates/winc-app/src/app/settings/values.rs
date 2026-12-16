@@ -62,6 +62,9 @@ impl App {
         } else if setting == Setting::SmoothCaret {
             let choice = self.config.smooth_caret_movement.unwrap_or_default();
             (crate::layout::smooth_caret_label(choice).to_owned(), false)
+        } else if setting == Setting::CursorVfx {
+            let choice = self.config.cursor_vfx.unwrap_or_default();
+            (crate::layout::cursor_vfx_label(choice).to_owned(), false)
         } else if setting == Setting::DropFolder {
             let choice = self.config.drop_folder.unwrap_or_default();
             (crate::layout::drop_folder_label(choice).to_owned(), false)
@@ -259,6 +262,7 @@ impl App {
     /// 重新找出取值与默认不同的设置项（`SettingsState::changed`）：写在配置文件里，并且去掉
     /// 这一项后取值会变的。
     pub(in crate::app) fn refresh_changed_settings(&mut self) {
+        self.settings.listed.smooth_caret = self.smooth_caret();
         self.refresh_format_on_save_note();
         let modules = crate::layout::Modules {
             git: true,

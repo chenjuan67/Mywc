@@ -262,6 +262,52 @@ impl App {
     /// 返回是否处理了这个键。
     ///
     /// 输入法正在组字、Vim 不在插入模式时不接管：按键交给输入法和 Vim。
+    /// 在补全弹窗（LSP 补全或斜杠/链接补全）中向下移动一项，供 `selectNextSuggestion` 调用。
+    pub(in crate::app) fn suggest_select_next(&mut self) -> bool {
+        if self.focus != Focus::Editor || self.hits.suggest_card.is_none() {
+            return false;
+        }
+        let suggest = &mut self.preview.markdown.suggest;
+        let n = suggest.hits.len();
+        if n == 0 {
+            return false;
+        }
+        let quick = suggest.quick_strip();
+        let quick_n = super::slash::QUICK_COUNT;
+        let cols = crate::app::GRID_COLS;
+        if quick {
+            let list_len = n.saturating_sub(quick_n);
+            let shown = SUGGEST_VISIBLE.min(list_len);
+            if suggest.selected < quick_n {
+                if let Some(below) = crate::app::grid_below(suggest.selected, quick_n) {
+                    suggest.selected = below;
+                } else if list_len > 0 {
+                    suggest.grid_column = suggest.selected % cols;
+                    suggest.selected = quick_n;
+                    suggest.first = 0;
+                } else {
+                    suggest.selected = 0;
+                }
+            } else if suggest.selected + 1 < n {
+                suggest.selected += 1;
+                let row = suggest.selected - quick_n;
+                suggest.first = suggest.first.min(row).max((row + 1).saturating_sub(shown));
+            } else {
+                suggest.selected = 0;
+                suggest.first = 0;
+            }
+        } else {
+            suggest.selected = (suggest.selected + 1) % n;
+            let (selected, shown) = (suggest.selected, SUGGEST_VISIBLE.min(n));
+            suggest.first = suggest
+                .first
+                .min(selected)
+                .max((selected + 1).saturating_sub(shown));
+        }
+        self.request_redraw();
+        true
+    }
+
     pub(in crate::app) fn suggest_key(&mut self, key: &Key) -> bool {
         let m = self.pointer.modifiers;
         let modified = m.shift_key() || m.control_key() || m.alt_key() || m.super_key();

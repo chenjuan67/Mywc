@@ -1,0 +1,57 @@
+{
+  "name": "Catppuccin Latte",
+  "dark": false,
+  "colors": {
+    "frame": "#e6e9ef",
+    "card": "#eff1f5",
+    "popup": "#dce0e8",
+    "text": "#4c4f69",
+    "textMuted": "#5c5f77",
+    "textDim": "#8c8fa1",
+    "accent": "#8839ef",
+    "accentFill": "#8839efcc",
+    "selection": "#ccd0da",
+    "error": "#d20f39",
+    "warning": "#df8e1d",
+    "gutter": {
+      "normal": "#9ca0b0",
+      "current": "#7287fd"
+    },
+    "git": {
+      "modified": "#1e66f5",
+      "added": "#40a02b",
+      "deleted": "#d20f39",
+      "conflict": "#fe640bcc"
+    },
+    "syntax": {
+      "text": "#4c4f69",
+      "keyword": "#8839ef",
+      "type": "#df8e1d",
+      "string": "#40a02b",
+      "number": "#fe640b",
+      "comment": "#8c8fa1",
+      "function": "#1e66f5",
+      "decorator": "#ea76cb",
+      "property": "#179299",
+      "interpolation": "#d20f39"
+    },
+    "ansi": {
+      "black": "#5c5f77",
+      "red": "#d20f39",
+      "green": "#40a02b",
+      "yellow": "#df8e1d",
+      "blue": "#1e66f5",
+      "magenta": "#ea76cb",
+      "cyan": "#179299",
+      "white": "#acb0be",
+      "brightBlack": "#6c6f85",
+      "brightRed": "#d20f39",
+      "brightGreen": "#40a02b",
+      "brightYellow": "#df8e1d",
+      "brightBlue": "#1e66f5",
+      "brightMagenta": "#ea76cb",
+      "brightCyan": "#179299",
+      "brightWhite": "#bcc0cc"
+    }
+  }
+}

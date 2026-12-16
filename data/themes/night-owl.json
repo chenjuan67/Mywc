@@ -1,0 +1,57 @@
+{
+  "name": "Night Owl",
+  "dark": true,
+  "colors": {
+    "frame": "#011627",
+    "card": "#011627",
+    "popup": "#021320",
+    "text": "#dadada",
+    "textMuted": "#89a4bb",
+    "textDim": "#568ab5",
+    "accent": "#7e57c2",
+    "accentFill": "#7e57c2cc",
+    "selection": "#1d3b53",
+    "error": "#ef5350",
+    "warning": "#ffca28",
+    "gutter": {
+      "normal": "#4b6479",
+      "current": "#c5e4fd"
+    },
+    "git": {
+      "modified": "#0b98bf",
+      "added": "#2a9f10",
+      "deleted": "#ef5350",
+      "conflict": "#ffeb95cc"
+    },
+    "syntax": {
+      "text": "#dadada",
+      "keyword": "#c792ea",
+      "type": "#ffcb8b",
+      "string": "#ecc48d",
+      "number": "#f78c6c",
+      "comment": "#888888",
+      "function": "#82aaff",
+      "decorator": "#c5e478",
+      "property": "#7fdbca",
+      "interpolation": "#ec5f67"
+    },
+    "ansi": {
+      "black": "#011627",
+      "red": "#ef5350",
+      "green": "#22da6e",
+      "yellow": "#9fc149",
+      "blue": "#82aaff",
+      "magenta": "#c792ea",
+      "cyan": "#21c7a8",
+      "white": "#ffffff",
+      "brightBlack": "#575656",
+      "brightRed": "#ef5350",
+      "brightGreen": "#22da6e",
+      "brightYellow": "#ffeb95",
+      "brightBlue": "#82aaff",
+      "brightMagenta": "#c792ea",
+      "brightCyan": "#7fdbca",
+      "brightWhite": "#ffffff"
+    }
+  }
+}

@@ -4,7 +4,7 @@
 //! 只读取用户目录中的配置文件，不修改。认不出的操作和按键跳过，导入结果中记有跳过的项列表。
 
 mod idea;
-mod ids;
+pub(crate) mod ids;
 mod vscode;
 
 use std::path::{Path, PathBuf};

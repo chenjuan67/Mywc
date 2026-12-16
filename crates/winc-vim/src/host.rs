@@ -139,6 +139,17 @@ pub enum Listing {
     Buffers,
 }
 
+/// 命令行窗口的类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandWindowKind {
+    /// `q:`：Ex 命令行历史。
+    Command,
+    /// `q/`：向前查找历史。
+    SearchForward,
+    /// `q?`：向后查找历史。
+    SearchBackward,
+}
+
 /// 交给宿主执行的命令：文件、标签与窗口。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppCommand {
@@ -210,6 +221,8 @@ pub enum AppCommand {
     },
     /// 显示由命令表生成的帮助页。
     Help,
+    /// 打开命令行窗口（`q:`、`q/`、`q?`）。
+    CommandWindow(CommandWindowKind),
 }
 
 /// 滚动之后一行在窗口中的位置。

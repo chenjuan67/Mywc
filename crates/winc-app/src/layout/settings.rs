@@ -119,6 +119,16 @@ pub enum Setting {
     CursorBlinking,
     /// 光标移动时滑到新位置的方式。
     SmoothCaret,
+    CaretAnimDuration,
+    CaretNeovideLead,
+    CaretNeovideTrail,
+    CaretNeovideOpacity,
+    CaretKittyFast,
+    CaretKittySlow,
+    CaretKittyThreshold,
+    CaretKittyOpacity,
+    CaretKittyColor,
+    CursorVfx,
     /// Vim 模式。
     VimMode,
     /// Vim 模式下无名寄存器与系统剪贴板的同步方式。
@@ -599,6 +609,8 @@ impl Setting {
 /// 计算设置浮层布局所需的界面状态。
 #[derive(Debug, Clone, Copy)]
 pub struct SettingsView<'a> {
+    /// 当前界面字号（`ui.size`），用于等比缩放设置卡片与行高。
+    pub ui_size: f32,
     /// 当前页。
     pub page: SettingsPage,
     /// 分类栏顶部搜索框中的文字；不为空白时正文换成搜索结果。
@@ -635,9 +647,102 @@ pub struct SettingsView<'a> {
 }
 
 /// 返回设置卡片在窗口 `window` 中的位置：从中央移动 `offset`，四周至少留出 `SETTINGS_MARGIN`。
-pub fn settings_card(window: Rect, (dx, dy): (f32, f32)) -> Rect {
-    let w = SETTINGS_W.min(window.w - SETTINGS_MARGIN * 2.0).max(0.0);
-    let h = SETTINGS_H.min(window.h - SETTINGS_MARGIN * 2.0).max(0.0);
+/// 随 `ui.size` 等比缩放后的设置界面几何参数。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SettingsMetrics {
+    pub scale: f32,
+    pub card_w: f32,
+    pub card_h: f32,
+    pub nav_w: f32,
+    pub nav_row: f32,
+    pub header: f32,
+    pub standalone_header: f32,
+    pub title: f32,
+    pub row: f32,
+    pub row_tall: f32,
+    pub desc_line: f32,
+    pub control_h: f32,
+    pub link_h: f32,
+    pub product_h: f32,
+    pub choice_w: f32,
+    pub button_w: f32,
+    pub command_w: f32,
+    pub step_w: f32,
+    pub value_w: f32,
+    pub switch_w: f32,
+    pub switch_h: f32,
+    pub segment_w: [f32; 3],
+}
+
+impl Default for SettingsMetrics {
+    fn default() -> Self {
+        Self::from_ui_size(UI_FONT)
+    }
+}
+
+impl SettingsMetrics {
+    pub fn from_ui_size(ui_size: f32) -> Self {
+        let s = (ui_size / UI_FONT).clamp(1.0, 1.85);
+        if (s - 1.0).abs() < 1e-4 {
+            return Self {
+                scale: 1.0,
+                card_w: SETTINGS_W,
+                card_h: SETTINGS_H,
+                nav_w: SETTINGS_NAV_W,
+                nav_row: SETTINGS_NAV_ROW,
+                header: SETTINGS_HEADER,
+                standalone_header: SETTINGS_STANDALONE_HEADER,
+                title: SETTINGS_TITLE,
+                row: SETTINGS_ROW,
+                row_tall: SETTINGS_ROW_TALL,
+                desc_line: SETTINGS_DESC_LINE,
+                control_h: SETTINGS_CONTROL_H,
+                link_h: SETTINGS_LINK_H,
+                product_h: SETTINGS_PRODUCT_H,
+                choice_w: SETTINGS_CHOICE_W,
+                button_w: SETTINGS_BUTTON_W,
+                command_w: SETTINGS_COMMAND_W,
+                step_w: SETTINGS_STEP_W,
+                value_w: SETTINGS_VALUE_W,
+                switch_w: SETTINGS_SWITCH_W,
+                switch_h: SETTINGS_SWITCH_H,
+                segment_w: SETTINGS_SEGMENT_W,
+            };
+        }
+        Self {
+            scale: s,
+            card_w: (SETTINGS_W * s).round(),
+            card_h: (SETTINGS_H * s).round(),
+            nav_w: (SETTINGS_NAV_W * s).round(),
+            nav_row: (SETTINGS_NAV_ROW * s).round(),
+            header: (SETTINGS_HEADER * s).round(),
+            standalone_header: (SETTINGS_STANDALONE_HEADER * s).round(),
+            title: (SETTINGS_TITLE * s).round(),
+            row: (SETTINGS_ROW * s).round(),
+            row_tall: (SETTINGS_ROW_TALL * s).round(),
+            desc_line: (SETTINGS_DESC_LINE * s).round(),
+            control_h: (SETTINGS_CONTROL_H * s).round(),
+            link_h: (SETTINGS_LINK_H * s).round(),
+            product_h: (SETTINGS_PRODUCT_H * s).round(),
+            choice_w: (SETTINGS_CHOICE_W * s).round(),
+            button_w: (SETTINGS_BUTTON_W * s).round(),
+            command_w: (SETTINGS_COMMAND_W * s).round(),
+            step_w: (SETTINGS_STEP_W * s).round(),
+            value_w: (SETTINGS_VALUE_W * s).round(),
+            switch_w: (SETTINGS_SWITCH_W * s).round(),
+            switch_h: (SETTINGS_SWITCH_H * s).round(),
+            segment_w: SETTINGS_SEGMENT_W.map(|w| (w * s).round()),
+        }
+    }
+}
+
+pub fn settings_card(window: Rect, offset: (f32, f32)) -> Rect {
+    settings_card_sized(window, offset, SETTINGS_W, SETTINGS_H)
+}
+
+pub fn settings_card_sized(window: Rect, (dx, dy): (f32, f32), card_w: f32, card_h: f32) -> Rect {
+    let w = card_w.min(window.w - SETTINGS_MARGIN * 2.0).max(0.0);
+    let h = card_h.min(window.h - SETTINGS_MARGIN * 2.0).max(0.0);
     // 窗口过小时上下限颠倒，以下限为准，不用 `clamp`。
     let place = |start: f32, span: f32, size: f32, d: f32| {
         let centered = start + (span - size) / 2.0 + d;
@@ -662,6 +767,8 @@ pub fn settings_card(window: Rect, (dx, dy): (f32, f32)) -> Rect {
 /// 左侧是分类栏，右侧上方是标题和关闭按钮，下方是这一页的各组设置项，放不下时滚动。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SettingsLayout {
+    /// 随 `ui.size` 计算的设置界面几何参数。
+    pub metrics: SettingsMetrics,
     /// 设置卡片。
     pub card: Rect,
     /// 左侧的分类栏。
@@ -732,6 +839,7 @@ impl SettingsLayout {
         measure: &mut dyn FnMut(&str, SettingsText) -> f32,
     ) -> Self {
         let &SettingsView {
+            ui_size,
             page,
             query,
             listed,
@@ -749,16 +857,22 @@ impl SettingsLayout {
             nav_top,
             ..
         } = view;
+        let metrics = SettingsMetrics::from_ui_size(ui_size);
         let searching = !query.trim().is_empty();
         let card = if standalone {
             window
         } else {
-            settings_card(window, offset)
+            settings_card_sized(window, offset, metrics.card_w, metrics.card_h)
         };
 
-        let nav = Rect::new(card.x, card.y, SETTINGS_NAV_W.min(card.w), card.h);
+        let nav_w = if metrics.scale > 1.0 {
+            metrics.nav_w.min(card.w * 0.36)
+        } else {
+            metrics.nav_w.min(card.w)
+        };
+        let nav = Rect::new(card.x, card.y, nav_w, card.h);
         let right = Rect::new(nav.right(), card.y, (card.w - nav.w).max(0.0), card.h);
-        let (header, close, search_x) = header::parts(card, right, close_on_left, view);
+        let (header, close, search_x) = header::parts(card, right, close_on_left, view, &metrics);
         // 「语言服务器」「Git」「终端」「远程」四项的高度按显示比例收放，下方各项随之滑动。
         let nav::NavParts {
             search,
@@ -766,7 +880,7 @@ impl SettingsLayout {
             scroll: nav_scroll,
             max_scroll: nav_max_scroll,
             pages,
-        } = nav::NavParts::compute(nav, search_x, nav_top, nav_scroll, |page| match page {
+        } = nav::NavParts::compute(nav, search_x, nav_top, nav_scroll, &metrics, |page| match page {
             SettingsPage::Terminal => terminal,
             SettingsPage::Git => git,
             SettingsPage::Remote => remote,
@@ -787,7 +901,7 @@ impl SettingsLayout {
 
         let avail_w = (body.w - SETTINGS_PAD * 2.0).max(0.0);
         let group_w = if standalone {
-            avail_w.min(680.0)
+            avail_w.min((680.0 * metrics.scale).round())
         } else {
             avail_w
         };
@@ -812,6 +926,7 @@ impl SettingsLayout {
                 detail_scroll,
                 editing,
                 themes,
+                &metrics,
                 measure,
             );
             rows.extend(res.rows);
@@ -838,6 +953,7 @@ impl SettingsLayout {
                     plugin_split: Some(res.split),
                     footer: None,
                     content_h,
+                    metrics,
                 };
             }
             plugin_split = Some(res.split);
@@ -875,12 +991,12 @@ impl SettingsLayout {
             let mut items = section.items.into_iter().peekable();
             if let Some(title) = section.title {
                 // 与组的底色左对齐。
-                let mut line = Rect::new(x, y, group_w, SETTINGS_TITLE);
+                let mut line = Rect::new(x, y, group_w, metrics.title);
                 rows.extend(plugins::take_heading_action(
                     &mut items, &mut line, listed, measure,
                 ));
                 headings.push((line, listed.section_heading(title)));
-                y += SETTINGS_TITLE;
+                y += metrics.title;
             }
             // 正在输入的「添加请求头…」作为组的最后一行，右侧是输入框。
             let (in_group, below): (Vec<Setting>, Vec<Setting>) =
@@ -897,14 +1013,14 @@ impl SettingsLayout {
                 let editing = editing == Some(setting);
                 let place = (Rect::new(x, y, group_w, 0.0), editing, described);
                 let h = listed
-                    .plugin_row_height(setting, place, searching, measure)
+                    .plugin_row_height(setting, place, searching, &metrics, measure)
                     .unwrap_or_else(|| {
-                        row_height(setting, place, themes, &mut |text| {
+                        row_height(setting, place, themes, &metrics, &mut |text| {
                             measure(text, SettingsText::Description)
                         })
                     });
                 let row = Rect::new(x, y, group_w, h);
-                let control = control_rect(setting, row, editing);
+                let control = control_rect(setting, row, editing, &metrics);
                 rows.push(SettingRow {
                     setting,
                     row,
@@ -921,25 +1037,26 @@ impl SettingsLayout {
                 y += 8.0;
                 let action = ActionButton::new(setting, listed);
                 let w = action.width(measure(action.label, SettingsText::Label), group_w);
-                let row = Rect::new(x, y, w, SETTINGS_LINK_H);
+                let row = Rect::new(x, y, w, metrics.link_h);
                 rows.push(SettingRow {
                     setting,
                     row,
                     control: row,
                 });
-                y += SETTINGS_LINK_H;
+                y += metrics.link_h;
             }
         }
 
         // 「关于」页最下方：版权与许可声明，不可点击。
         let footer = (page == SettingsPage::About && !searching).then(|| {
             y += SETTINGS_FOOTER_GAP;
-            let line = Rect::new(x, y, group_w, SETTINGS_DESC_LINE);
-            y += SETTINGS_DESC_LINE;
+            let line = Rect::new(x, y, group_w, metrics.desc_line);
+            y += metrics.desc_line;
             line
         });
 
         SettingsLayout {
+            metrics,
             card,
             nav,
             search,

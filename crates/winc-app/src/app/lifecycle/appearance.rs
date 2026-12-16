@@ -283,9 +283,27 @@ pub(crate) fn windows_desktop_text_settings(
 /// 未配置时渲染层使用内置的系统字体路径表。按名字查询 CoreText 一次约 4–7 ms，
 /// 路径表只需几次 `stat`，因此未配置时不调用 CoreText。终端字体与编辑区字体相同时同样为
 /// 空，不重复加载。
+/// 编辑区与终端默认等宽字体。
+pub(in crate::app) const DEFAULT_MONO_FONT: &str = "JetBrainsMonoNL Nerd Font";
+
 pub(in crate::app) fn font_specs(config: &Config) -> [Vec<FontSpec>; 3] {
-    let terminal = configured_fonts(&config.terminal_font);
-    let editor = configured_fonts(&config.editor_font);
+    let default_mono = || {
+        if cfg!(test) {
+            Vec::new()
+        } else {
+            vec![FontSpec::Name(DEFAULT_MONO_FONT.to_owned())]
+        }
+    };
+    let editor = if config.editor_font.is_some() {
+        configured_fonts(&config.editor_font)
+    } else {
+        default_mono()
+    };
+    let terminal = if config.terminal_font.is_some() {
+        configured_fonts(&config.terminal_font)
+    } else {
+        default_mono()
+    };
     let terminal = if terminal == editor {
         Vec::new()
     } else {

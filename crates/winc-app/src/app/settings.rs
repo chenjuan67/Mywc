@@ -682,6 +682,7 @@ impl App {
         measure: &mut dyn FnMut(&str, SettingsText) -> f32,
     ) -> SettingsLayout {
         let view = SettingsView {
+            ui_size: self.fonts.ui,
             page: self.settings.selected.page(),
             query: self.settings.search.text(),
             listed: &self.settings.listed,

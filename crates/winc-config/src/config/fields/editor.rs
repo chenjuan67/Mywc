@@ -229,6 +229,23 @@ pub(super) const EDITOR: &[Field] = &[
     bool_field!("markUnsavedChanges", mark_unsaved_changes),
     bool_field!("renderLineEndings", render_line_endings),
     bool_field!("renderControlCharacters", render_control_characters),
+        Field {
+        key: "diagnosticUnderline",
+        hint: Hint::String,
+        read: |config, value, name, problems| {
+            config.diagnostic_underline = value.as_str().and_then(DiagnosticUnderline::from_value);
+            if config.diagnostic_underline.is_none() {
+                problems.push(format!(
+                    "{name} 只能设为 \"curly-dashed\"、\"bold-curly-dotted\" 或 \"curly-solid\""
+                ));
+            }
+        },
+        write: |config| {
+            config
+                .diagnostic_underline
+                .map(|choice| Json::String(choice.as_str().into()))
+        },
+    },
     bool_field!("inlineDiagnostics", inline_diagnostics),
     bool_field!("hoverAbove", hover_above),
     bool_field!("colorDecorators", color_decorators),
@@ -268,6 +285,110 @@ pub(super) const EDITOR: &[Field] = &[
         write: |config| {
             config
                 .smooth_caret_movement
+                .map(|choice| Json::String(choice.as_str().into()))
+        },
+    },
+    Field {
+        key: "cursorAnimation",
+        hint: Hint::Object,
+        read: |config, value, _name, _problems| {
+            let Some(obj) = value.as_object() else {
+                return;
+            };
+            let anim = &mut config.cursor_animation;
+            if let Some(n) = obj.get("duration").and_then(Json::as_number) {
+                anim.duration = Some((n.round() as i64).clamp(40, 300) as u32);
+            }
+            if let Some(neo) = obj.get("neovide").and_then(Json::as_object) {
+                if let Some(n) = neo.get("leadMs").and_then(Json::as_number) {
+                    anim.neovide.lead_ms = Some((n.round() as i64).clamp(20, 120) as u32);
+                }
+                if let Some(n) = neo.get("trailMs").and_then(Json::as_number) {
+                    anim.neovide.trail_ms = Some((n.round() as i64).clamp(60, 350) as u32);
+                }
+                if let Some(n) = neo.get("opacity").and_then(Json::as_number) {
+                    let v = if n > 1.0 { n / 100.0 } else { n };
+                    anim.neovide.opacity = Some((v as f32).clamp(0.2, 1.0));
+                }
+            }
+            if let Some(kitty) = obj.get("kitty").and_then(Json::as_object) {
+                if let Some(n) = kitty.get("fastMs").and_then(Json::as_number) {
+                    anim.kitty.fast_ms = Some((n.round() as i64).clamp(20, 180) as u32);
+                }
+                if let Some(n) = kitty.get("slowMs").and_then(Json::as_number) {
+                    anim.kitty.slow_ms = Some((n.round() as i64).clamp(80, 500) as u32);
+                }
+                if let Some(n) = kitty.get("threshold").and_then(Json::as_number) {
+                    anim.kitty.threshold = Some((n.round() as i64).clamp(0, 10) as u32);
+                }
+                if let Some(n) = kitty.get("opacity").and_then(Json::as_number) {
+                    let v = if n > 1.0 { n / 100.0 } else { n };
+                    anim.kitty.opacity = Some((v as f32).clamp(0.1, 1.0));
+                }
+                if let Some(s) = kitty.get("color").and_then(Json::as_str) {
+                    let trimmed = s.trim();
+                    anim.kitty.color = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+                }
+            }
+        },
+        write: |config| {
+            let anim = &config.cursor_animation;
+            if anim.is_empty() {
+                return None;
+            }
+            let mut root = BTreeMap::new();
+            if let Some(ms) = anim.duration {
+                root.insert("duration".into(), Json::Number(f64::from(ms)));
+            }
+            if !anim.neovide.is_empty() {
+                let mut neo = BTreeMap::new();
+                if let Some(ms) = anim.neovide.lead_ms {
+                    neo.insert("leadMs".into(), Json::Number(f64::from(ms)));
+                }
+                if let Some(ms) = anim.neovide.trail_ms {
+                    neo.insert("trailMs".into(), Json::Number(f64::from(ms)));
+                }
+                if let Some(op) = anim.neovide.opacity {
+                    let rounded = (f64::from(op) * 100.0).round() / 100.0;
+                    neo.insert("opacity".into(), Json::Number(rounded));
+                }
+                root.insert("neovide".into(), Json::Object(neo));
+            }
+            if !anim.kitty.is_empty() {
+                let mut kitty = BTreeMap::new();
+                if let Some(ms) = anim.kitty.fast_ms {
+                    kitty.insert("fastMs".into(), Json::Number(f64::from(ms)));
+                }
+                if let Some(ms) = anim.kitty.slow_ms {
+                    kitty.insert("slowMs".into(), Json::Number(f64::from(ms)));
+                }
+                if let Some(th) = anim.kitty.threshold {
+                    kitty.insert("threshold".into(), Json::Number(f64::from(th)));
+                }
+                if let Some(op) = anim.kitty.opacity {
+                    let rounded = (f64::from(op) * 100.0).round() / 100.0;
+                    kitty.insert("opacity".into(), Json::Number(rounded));
+                }
+                if let Some(color) = anim.kitty.color.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    kitty.insert("color".into(), Json::String(color.into()));
+                }
+                root.insert("kitty".into(), Json::Object(kitty));
+            }
+            Some(Json::Object(root))
+        },
+    },
+    Field {
+        key: "cursorVfx",
+        hint: Hint::String,
+        read: |config, value, name, problems| {
+            config.cursor_vfx = value.as_str().and_then(CursorVfx::from_value);
+            if config.cursor_vfx.is_none() {
+                problems.push(t!("config-cursor-vfx-invalid", name = name));
+            }
+        },
+        write: |config| {
+            config
+                .cursor_vfx
                 .map(|choice| Json::String(choice.as_str().into()))
         },
     },

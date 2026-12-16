@@ -18,12 +18,13 @@ pub(super) fn parts(
     right: Rect,
     close_on_left: bool,
     view: &SettingsView<'_>,
+    m: &SettingsMetrics,
 ) -> (Rect, Rect, f32) {
     if view.standalone {
         let header_h = if cfg!(target_os = "macos") {
-            SETTINGS_STANDALONE_HEADER
+            m.standalone_header
         } else {
-            SETTINGS_HEADER
+            m.header
         };
         let mut header = Rect::new(right.x, right.y, right.w, header_h.min(right.h));
         if view.controls.w > 0.0 {
@@ -31,7 +32,7 @@ pub(super) fn parts(
         }
         return (header, Rect::default(), card.x + 10.0);
     }
-    let header = Rect::new(right.x, right.y, right.w, SETTINGS_HEADER.min(right.h));
+    let header = Rect::new(right.x, right.y, right.w, m.header.min(right.h));
     let y = header.y + (header.h - BUTTON) / 2.0;
     let close = if close_on_left {
         Rect::new(card.x + HEADER_INSET, y, BUTTON, BUTTON)

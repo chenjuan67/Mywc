@@ -85,6 +85,8 @@ pub enum MenuTarget {
     PathSeparator(Setting),
     /// 设置的编辑器页中的「光标移动」。
     SmoothCaret,
+    /// 设置的编辑器页中的「光标特效」。
+    CursorVfx,
     /// 设置的外观页中的「界面缩放」。
     Zoom,
     /// 设置的外观页中的「背景图片」。

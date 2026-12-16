@@ -420,6 +420,13 @@ impl App {
                     self.set_smooth_caret(choice);
                 }
             }
+            MenuTarget::CursorVfx => {
+                if let MenuCommand::CursorVfx(i) = command
+                    && let Some(&choice) = winc_config::CursorVfx::ALL.get(i)
+                {
+                    self.set_cursor_vfx(choice);
+                }
+            }
             MenuTarget::OpenWorktree => {
                 if let MenuCommand::OpenWorktree(i) = command
                     && let Some(&choice) = winc_config::WorktreeOpen::ALL.get(i)
@@ -965,6 +972,16 @@ impl App {
             return;
         }
         match command {
+            MenuCommand::SmoothCaret(i) => {
+                if let Some(&choice) = winc_config::SmoothCaret::ALL.get(i) {
+                    self.set_smooth_caret(choice);
+                }
+            }
+            MenuCommand::CursorVfx(i) => {
+                if let Some(&choice) = winc_config::CursorVfx::ALL.get(i) {
+                    self.set_cursor_vfx(choice);
+                }
+            }
             MenuCommand::ToggleBlame => self.toggle_blame(),
             MenuCommand::MergeBlame(part) => self.toggle_merge_blame(part),
             MenuCommand::GitAction(action) => {

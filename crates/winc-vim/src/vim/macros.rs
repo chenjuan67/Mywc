@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::{Shared, Vim};
 use crate::command::Mode;
-use crate::host::{Host, Input, Message};
+use crate::host::{AppCommand, CommandWindowKind, Host, Input, Message};
 use crate::key::{Code, Key, Mods, Named, notation};
 use crate::register::{Content, Kind};
 
@@ -144,8 +144,8 @@ impl Vim {
         }
     }
 
-    /// `q{寄存器}`：开始记录。
-    pub(super) fn start_recording(&mut self, name: Option<char>) {
+    /// `q{寄存器}`：开始记录；`q:`、`q/`、`q?` 打开命令行窗口。
+    pub(super) fn start_recording(&mut self, host: &mut impl Host, name: Option<char>) {
         match name {
             Some(name) if name.is_ascii_alphanumeric() || name == '"' => {
                 self.recording = Some(Recording {
@@ -153,6 +153,9 @@ impl Vim {
                     keys: Vec::new(),
                 });
             }
+            Some(':') => _ = host.app(AppCommand::CommandWindow(CommandWindowKind::Command)),
+            Some('/') => _ = host.app(AppCommand::CommandWindow(CommandWindowKind::SearchForward)),
+            Some('?') => _ = host.app(AppCommand::CommandWindow(CommandWindowKind::SearchBackward)),
             _ => self.failed = true,
         }
     }

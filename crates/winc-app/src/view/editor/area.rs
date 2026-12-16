@@ -334,6 +334,7 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
         }
 
         screen.draw_conflict_markers(frame, &conflicts, &mut merge_hits);
+        screen.draw_easymotion_markers(frame);
     }
     app.hits.merge = merge_hits;
     app.hits.lsp_diagnostics.extend(scratch.lsp_hits);
@@ -346,9 +347,9 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
     // 前台以外的窗格没有光标，动画状态属于前台的文档。
     if !app.panes.drawing_background {
         match scratch.caret {
-            CaretDraw::Sliding(target) => {
-                let rect = app.advance_caret(target);
-                caret_bar(app, frame, rect.x, rect.y, layout.text);
+            CaretDraw::Sliding(target, ref block_glyph) => {
+                let render = app.advance_caret_frame(target);
+                draw_animated_caret(app, frame, &render, block_glyph.as_ref(), layout.text);
             }
             CaretDraw::Static => app.caret_hidden(),
             // 光标这一帧不在屏幕上，视口正随跳转滚向它：保留动画状态，滚到目标时从原来的位置
@@ -525,7 +526,7 @@ struct Scratch {
 }
 
 /// 主光标这一帧的绘制方式。
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 enum CaretDraw {
     /// 光标这一帧没有画出来：它不在屏幕上，或者编辑区没有焦点。
     #[default]
@@ -533,7 +534,7 @@ enum CaretDraw {
     /// 光标画在目标处，不播放动画。
     Static,
     /// 光标播放移动动画，按记录的目标位置推进。
-    Sliding(CaretTarget),
+    Sliding(CaretTarget, Option<BlockGlyph>),
 }
 
 impl Scratch {
@@ -891,6 +892,52 @@ impl Screen<'_> {
                         hits,
                     );
                 }
+            }
+        }
+    }
+
+    /// 在可见行上绘制 Vim EasyMotion 跳转标记（支持单字符与双字符独立配色）。
+    fn draw_easymotion_markers(&self, frame: &mut Frame<'_>) {
+        if self.app.panes.drawing_background {
+            return;
+        }
+        let markers = self.app.vim_easymotion_markers();
+        if markers.is_empty() {
+            return;
+        }
+        let (bg, fg_one, fg_two_first, fg_two_second) = self.app.vim_easymotion_colors();
+        let text = self.doc.text();
+        let clip = self.text_rect;
+        let mono = self.app.metrics.mono;
+        let baseline_off = (self.lh - (mono.ascent + mono.descent)) / 2.0 + mono.ascent;
+        let code_font = self.app.fonts.code;
+        for marker in markers {
+            let (line, col) = text.pos_to_line_col(marker.pos.min(text.end_pos()));
+            if !self.visible.contains(&line) || !self.shown(line) {
+                continue;
+            }
+            let units = self.doc.col_to_x(line, col, self.tab_width);
+            let x = self.app.metrics.text_x(self.origin_x).x(units);
+            let y = self.row_y(line);
+            let chars: Vec<char> = marker.label.chars().collect();
+            if chars.is_empty() {
+                continue;
+            }
+            let width = (chars.len() as f32 * self.cell).max(self.cell);
+            let rect = Rect::new(x, y, width, self.lh);
+            frame.rect_clipped(rect, 2.0, bg, clip);
+            let baseline = y + baseline_off;
+            for (idx, _) in chars.iter().enumerate() {
+                let color = if !marker.two_char {
+                    fg_one
+                } else if chars.len() == 2 && idx == 0 {
+                    fg_two_first
+                } else {
+                    fg_two_second
+                };
+                let cx = x + idx as f32 * self.cell;
+                let font = (Font::mono(code_font), self.cell, self.cell);
+                draw_grid_char(frame, font, (cx, baseline), (&chars, idx), color, clip);
             }
         }
     }

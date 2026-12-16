@@ -129,6 +129,7 @@ impl App {
             ScrollTarget::Markdown | ScrollTarget::Pdf | ScrollTarget::LogDetails => {
                 self.fonts.line_height
             }
+            ScrollTarget::Tree => self.tree_row_height(),
             _ => TREE_ROW,
         }
     }

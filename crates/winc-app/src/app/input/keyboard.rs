@@ -203,6 +203,22 @@ impl App {
         if self.snippet.is_some() && self.snippet_key(&event.logical_key) {
             return;
         }
+        // 独立 `keybindings.json`（含 `when`、`args`、`-command`）优先于 Vim 层和内置快捷键。
+        let mut blocked_actions = Vec::new();
+        if !modifier && let Some(s) = stroke {
+            let (handled, blocked) = self.dispatch_user_keybinding(s);
+            if handled {
+                if self.focus != Focus::TerminalRename {
+                    self.finish_terminal_rename(true);
+                }
+                if self.focus != Focus::TabRename {
+                    self.finish_tab_rename(true);
+                }
+                return;
+            }
+            blocked_actions = blocked;
+        }
+
         // 链接地址的补全列表开着时，选择、写入和关掉列表的键先给它。
         if self.suggest_key(&event.logical_key)
             || matches!(event.logical_key, Key::Named(NamedKey::Escape))
@@ -227,7 +243,7 @@ impl App {
         // 快捷键都定义在键位表中，先查表；不是快捷键的按键（打字、方向键、回车）再交给
         // 焦点所在的部件。
         if let Some(stroke) = stroke
-            && self.on_shortcut(stroke)
+            && self.on_shortcut_with_blocks(stroke, &blocked_actions)
         {
             // 快捷键把焦点挪走了：标签上正在改的名字照输入的算。
             if self.focus != Focus::TerminalRename {
@@ -426,6 +442,10 @@ impl App {
     /// 是快捷键则执行并返回 `true`；是两步组合键的第一步则等待第二步，同样返回 `true`。
     /// 不是快捷键时返回 `false`，按键交给焦点所在的部件。
     pub(in crate::app) fn on_shortcut(&mut self, stroke: Stroke) -> bool {
+        self.on_shortcut_with_blocks(stroke, &[])
+    }
+
+    fn on_shortcut_with_blocks(&mut self, stroke: Stroke, blocked_actions: &[Action]) -> bool {
         let table = keymap::current();
 
         // 程序开始运行或输入策略改变后，旧的组合键等待不能继续截获程序输入。
@@ -492,6 +512,7 @@ impl App {
             }
             Lookup::Run(actions) => actions
                 .into_iter()
+                .filter(|a| !blocked_actions.contains(a))
                 .any(|a| self.run_action(self.keyboard_action(a))),
             Lookup::Chord => {
                 // 状态栏的提示（见 `chord_hint`）保留到第二段到来或等待作废；此前的消息属于上一次
@@ -1251,7 +1272,7 @@ impl App {
             || self.pointer.modifiers.control_key()
             || self.pointer.modifiers.alt_key());
         // 翻一屏移动的行数为可见整行数减一，翻页后原来的最后一行仍然可见。
-        let page = ((self.layout.tree.h / crate::theme::TREE_ROW).floor() as usize)
+        let page = ((self.layout.tree.h / self.tree_row_height()).floor() as usize)
             .saturating_sub(1)
             .max(1);
         let Some(ws) = &mut self.editor.workspace else {

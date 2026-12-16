@@ -8,7 +8,7 @@ use winc_core::Lines;
 
 use super::{Shared, Vim, Visual, VisualKind};
 use crate::command::{Mode, Motion};
-use crate::host::{Host, Message, Query};
+use crate::host::{CommandWindowKind, Host, Message, Query};
 use crate::motion::{Moved, Span, WantUpdate};
 use crate::parser::{Body, Command, Movement, Target};
 use crate::pattern;
@@ -469,6 +469,31 @@ impl Vim {
         }
     }
 
+    /// 从命令行窗口执行选定或编辑后的命令或查找。
+    pub fn execute_command_window(
+        &mut self,
+        shared: &mut Shared,
+        host: &mut impl Host,
+        kind: CommandWindowKind,
+        text: &str,
+    ) {
+        self.begin_key(shared);
+        match kind {
+            CommandWindowKind::Command => {
+                if !text.trim().is_empty() {
+                    shared.remember_command(text);
+                    self.command_line(shared, host, text);
+                    self.resume_if_done(host);
+                }
+            }
+            CommandWindowKind::SearchForward | CommandWindowKind::SearchBackward => {
+                let forward = kind == CommandWindowKind::SearchForward;
+                self.execute_search(shared, host, forward, text, None);
+            }
+        }
+        self.finish_key(shared, host);
+    }
+
     /// [`Vim::prompt_submit`] 的实现，不记录按键。
     pub(super) fn submit(&mut self, shared: &mut Shared, host: &mut impl Host, text: &str) {
         self.line.clear();
@@ -482,7 +507,19 @@ impl Vim {
             return;
         };
         self.restore(host, pending);
-        let separator = if pending.forward { '/' } else { '?' };
+        self.execute_search(shared, host, pending.forward, text, Some(pending.command));
+    }
+
+    /// 执行查找 `text` 并记入查找历史；`pending` 为 `None` 时作为普通向前/向后查找移动执行。
+    fn execute_search(
+        &mut self,
+        shared: &mut Shared,
+        host: &mut impl Host,
+        forward: bool,
+        text: &str,
+        pending: Option<Command>,
+    ) {
+        let separator = if forward { '/' } else { '?' };
         let (pattern, offset) = split(text, separator);
         let previous = shared.search.as_ref();
         let (pattern, offset) = if pattern.is_empty() {
@@ -504,23 +541,32 @@ impl Vim {
             (pattern, offset.unwrap_or_default())
         };
         shared.remember_search(text);
-        shared.set_search(pattern, pending.forward, offset, false);
+        shared.set_search(pattern, forward, offset, false);
 
         // 模式已经记为上一次查找：命令中的查找动作改为重复上一次查找。
         let again = Movement {
             motion: Motion::SearchNext,
             arg: None,
         };
-        let mut command = pending.command;
-        command.body = match command.body {
-            Body::Operator {
-                operator, force, ..
-            } => Body::Operator {
-                operator,
-                target: Target::Motion(again),
-                force,
+        let command = match pending {
+            Some(mut command) => {
+                command.body = match command.body {
+                    Body::Operator {
+                        operator, force, ..
+                    } => Body::Operator {
+                        operator,
+                        target: Target::Motion(again),
+                        force,
+                    },
+                    _ => Body::Motion(again),
+                };
+                command
+            }
+            None => Command {
+                register: None,
+                count: None,
+                body: Body::Motion(again),
             },
-            _ => Body::Motion(again),
         };
         self.run(shared, host, command);
         self.resume_if_done(host);

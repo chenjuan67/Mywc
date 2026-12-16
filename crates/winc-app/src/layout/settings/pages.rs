@@ -252,7 +252,33 @@ impl SettingsPage {
                 ),
                 group(
                     t!("settings-group-cursor"),
-                    vec![S::CursorStyle, S::CursorBlinking, S::SmoothCaret],
+                    {
+                        let mut rows = vec![S::CursorStyle, S::CursorBlinking, S::SmoothCaret];
+                        match listed.smooth_caret {
+                            winc_config::SmoothCaret::Off => {}
+                            winc_config::SmoothCaret::Snappy | winc_config::SmoothCaret::Gliding => {
+                                rows.push(S::CaretAnimDuration);
+                            }
+                            winc_config::SmoothCaret::Neovide => {
+                                rows.extend([
+                                    S::CaretNeovideLead,
+                                    S::CaretNeovideTrail,
+                                    S::CaretNeovideOpacity,
+                                ]);
+                            }
+                            winc_config::SmoothCaret::Kitty => {
+                                rows.extend([
+                                    S::CaretKittyFast,
+                                    S::CaretKittySlow,
+                                    S::CaretKittyThreshold,
+                                    S::CaretKittyOpacity,
+                                    S::CaretKittyColor,
+                                ]);
+                            }
+                        }
+                        rows.push(S::CursorVfx);
+                        rows
+                    },
                 ),
                 group(
                     t!("settings-group-auto-pair"),
@@ -668,7 +694,19 @@ impl Setting {
             | S::HighlightActiveBracketPair => SettingsPage::Editor,
             S::UnsavedChanges | S::InlineDiagnostics | S::ColorDecorators => SettingsPage::Editor,
             S::HoverAbove => SettingsPage::Editor,
-            S::WholeLines | S::CursorStyle | S::SmoothCaret => SettingsPage::Editor,
+            S::WholeLines
+            | S::CursorStyle
+            | S::SmoothCaret
+            | S::CaretAnimDuration
+            | S::CaretNeovideLead
+            | S::CaretNeovideTrail
+            | S::CaretNeovideOpacity
+            | S::CaretKittyFast
+            | S::CaretKittySlow
+            | S::CaretKittyThreshold
+            | S::CaretKittyOpacity
+            | S::CaretKittyColor
+            | S::CursorVfx => SettingsPage::Editor,
             S::CursorBlinking | S::DragAndDrop | S::AutoPair(_) => SettingsPage::Editor,
             S::FullTabNames
             | S::CloseTabOnDoubleClick

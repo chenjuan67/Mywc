@@ -1,0 +1,57 @@
+{
+  "name": "Dracula",
+  "dark": true,
+  "colors": {
+    "frame": "#21222c",
+    "card": "#282a36",
+    "popup": "#191a21",
+    "text": "#f8f8f2",
+    "textMuted": "#bfbfbf",
+    "textDim": "#6272a4",
+    "accent": "#bd93f9",
+    "accentFill": "#bd93f9cc",
+    "selection": "#44475a",
+    "error": "#ff5555",
+    "warning": "#f1fa8c",
+    "gutter": {
+      "normal": "#6272a4",
+      "current": "#f8f8f2"
+    },
+    "git": {
+      "modified": "#8be9fd",
+      "added": "#50fa7b",
+      "deleted": "#ff5555",
+      "conflict": "#ffb86ccc"
+    },
+    "syntax": {
+      "text": "#f8f8f2",
+      "keyword": "#ff79c6",
+      "type": "#8be9fd",
+      "string": "#f1fa8c",
+      "number": "#bd93f9",
+      "comment": "#6272a4",
+      "function": "#50fa7b",
+      "decorator": "#ffb86c",
+      "property": "#8be9fd",
+      "interpolation": "#ff79c6"
+    },
+    "ansi": {
+      "black": "#21222c",
+      "red": "#ff5555",
+      "green": "#50fa7b",
+      "yellow": "#f1fa8c",
+      "blue": "#bd93f9",
+      "magenta": "#ff79c6",
+      "cyan": "#8be9fd",
+      "white": "#f8f8f2",
+      "brightBlack": "#6272a4",
+      "brightRed": "#ff6e6e",
+      "brightGreen": "#69ff94",
+      "brightYellow": "#ffffa5",
+      "brightBlue": "#d6acff",
+      "brightMagenta": "#ff92df",
+      "brightCyan": "#a4ffff",
+      "brightWhite": "#ffffff"
+    }
+  }
+}

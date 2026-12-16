@@ -1087,7 +1087,7 @@ impl App {
     /// 各个文件。
     ///
     /// `keep_focus` 为真时焦点保留在文件树，便于继续用方向键选择下一项。
-    fn open_selected(&mut self, keep_focus: bool) {
+    pub(in crate::app) fn open_selected(&mut self, keep_focus: bool) {
         let Some(ws) = &self.editor.workspace else {
             return;
         };

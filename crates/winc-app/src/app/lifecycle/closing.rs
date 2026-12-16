@@ -64,7 +64,12 @@ impl App {
     /// 关闭第 `index` 个标签；有未保存的修改时先询问。
     pub(in crate::app) fn close_tab(&mut self, index: usize) {
         if let Some(doc) = self.editor.documents.get(index) {
-            let ids = [doc.id];
+            let id = doc.id;
+            if self.vim_is_command_window(id) {
+                self.vim_close_command_window(id);
+                return;
+            }
+            let ids = [id];
             if !self.confirm_editor_terminal_tabs(&ids) {
                 self.request_close(CloseRequest::Tabs(ids.to_vec()));
             }
@@ -73,8 +78,16 @@ impl App {
 
     /// 一次关闭多个标签：没有修改的直接关闭，有修改的合并为一次询问。
     pub(in crate::app) fn close_tabs(&mut self, ids: Vec<DocumentId>) {
-        if !self.confirm_editor_terminal_tabs(&ids) {
-            self.request_close(CloseRequest::Tabs(ids));
+        let mut remaining = Vec::with_capacity(ids.len());
+        for id in ids {
+            if self.vim_is_command_window(id) {
+                self.vim_close_command_window(id);
+            } else {
+                remaining.push(id);
+            }
+        }
+        if !remaining.is_empty() && !self.confirm_editor_terminal_tabs(&remaining) {
+            self.request_close(CloseRequest::Tabs(remaining));
         }
     }
 

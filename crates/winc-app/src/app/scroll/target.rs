@@ -429,7 +429,11 @@ impl App {
             ScrollTarget::Results => self.results_max_scroll(),
             ScrollTarget::Tree => {
                 let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
-                tree_max_scroll(self.layout.tree, rows)
+                crate::app::workspace::tree::tree_max_scroll_sized(
+                    self.layout.tree,
+                    rows,
+                    self.tree_row_height(),
+                )
             }
             ScrollTarget::LogDetails => self.git.log.details_max,
             ScrollTarget::LogBranches => self.git.log.branches_max,

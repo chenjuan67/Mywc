@@ -209,6 +209,9 @@ impl App {
         if old.word_separators != self.config.word_separators {
             winc_core::movement::set_word_separators(self.config.word_separators.as_deref());
         }
+        if old.ui_icon_theme != self.config.ui_icon_theme {
+            crate::icons::set_icon_theme(self.config.ui_icon_theme.as_deref());
+        }
         if images {
             self.preview.markdown.forget_images();
         }

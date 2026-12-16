@@ -394,7 +394,8 @@ impl App {
                     }
                 } else {
                     let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
-                    let content = (rows as f32 + 1.0) * TREE_ROW;
+                    let row_h = self.tree_row_height();
+                    let content = (rows as f32 + 1.0) * row_h;
 
                     if let Some(thumb) = scrollbar_thumb(tree, self.panels.tree.scroll, content) {
                         self.panels.tree.scroll = scroll_for_thumb(
@@ -403,7 +404,7 @@ impl App {
                             thumb.h,
                             y,
                             grab,
-                            tree_max_scroll(tree, rows),
+                            crate::app::workspace::tree::tree_max_scroll_sized(tree, rows, row_h),
                         );
                     }
                 }

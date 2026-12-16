@@ -1,0 +1,57 @@
+{
+  "name": "One Dark Pro",
+  "dark": true,
+  "colors": {
+    "frame": "#21252b",
+    "card": "#282c34",
+    "popup": "#21252b",
+    "text": "#abb2bf",
+    "textMuted": "#9da5b4",
+    "textDim": "#5c6370",
+    "accent": "#528bff",
+    "accentFill": "#528bffcc",
+    "selection": "#3e4451",
+    "error": "#e06c75",
+    "warning": "#e5c07b",
+    "gutter": {
+      "normal": "#495162",
+      "current": "#abb2bf"
+    },
+    "git": {
+      "modified": "#e2c08d",
+      "added": "#98c379",
+      "deleted": "#e06c75",
+      "conflict": "#d19a66cc"
+    },
+    "syntax": {
+      "text": "#abb2bf",
+      "keyword": "#c678dd",
+      "type": "#e5c07b",
+      "string": "#98c379",
+      "number": "#d19a66",
+      "comment": "#5c6370",
+      "function": "#61afef",
+      "decorator": "#e5c07b",
+      "property": "#e06c75",
+      "interpolation": "#56b6c2"
+    },
+    "ansi": {
+      "black": "#282c34",
+      "red": "#e06c75",
+      "green": "#98c379",
+      "yellow": "#e5c07b",
+      "blue": "#61afef",
+      "magenta": "#c678dd",
+      "cyan": "#56b6c2",
+      "white": "#abb2bf",
+      "brightBlack": "#5c6370",
+      "brightRed": "#e06c75",
+      "brightGreen": "#98c379",
+      "brightYellow": "#e5c07b",
+      "brightBlue": "#61afef",
+      "brightMagenta": "#c678dd",
+      "brightCyan": "#56b6c2",
+      "brightWhite": "#ffffff"
+    }
+  }
+}

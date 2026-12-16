@@ -1,7 +1,7 @@
 //! 文本区的一行：行号栏中的部分（见 `gutter`）、缩进参考线、各类标注、文字、折叠标记和光标。
 
 use cpui_render::Color;
-use winc_config::{BracketGuides, RenderWhitespace, SmoothCaret};
+use winc_config::{BracketGuides, RenderWhitespace};
 use winc_editor::SWATCH_CELLS;
 use winc_i18n::t;
 
@@ -1063,30 +1063,56 @@ impl Screen<'_> {
             && let Some(pos) = caret_pos(self.caret_col).filter(|_| row.line == self.caret_line)
             && shown
         {
-            *caret = CaretDraw::Static;
-            self.draw_shaped_caret(frame, row, pos, shape);
+            if shape != CaretShape::Hollow && self.caret_animates() {
+                let (target, glyph) = self.shaped_caret_target(row, pos, shape);
+                *caret = CaretDraw::Sliding(
+                    CaretTarget::new(self.doc.id, pos, target, self.app.caret_scrolls()),
+                    glyph,
+                );
+                *ime_cursor = Some(target);
+            } else {
+                *caret = CaretDraw::Static;
+                self.draw_shaped_caret(frame, row, pos, shape);
+            }
             return;
         }
-        // 方块与下划线光标不播放移动动画；组字时改画竖线光标，标出输入法的光标位置。
+        // 组字时改画竖线光标，标出输入法的光标位置。
         let styled = (self.styled_caret).filter(|_| self.app.preedit_at(Focus::Editor).is_empty());
         if let Some(pos) =
             caret_pos(self.caret_col).filter(|_| row.line == self.caret_line && self.focused)
         {
             let (part, x) = self.place(row, pos);
             let shift = part as f32 * lh;
+            let bar_rect = Rect::new(
+                app.metrics.text_x(x).x(0),
+                row.y + shift + 1.0,
+                2.0,
+                lh - 2.0,
+            );
             let target = caret_rect(x, row.y + shift, lh);
             if let Some(shape) = styled {
-                *caret = CaretDraw::Static;
+                if shape != CaretShape::Hollow && self.caret_animates() {
+                    let (shaped_rect, glyph) = self.shaped_caret_target(row, pos, shape);
+                    *caret = CaretDraw::Sliding(
+                        CaretTarget::new(
+                            self.doc.id,
+                            pos,
+                            shaped_rect,
+                            self.app.caret_scrolls(),
+                        ),
+                        glyph,
+                    );
+                } else {
+                    *caret = CaretDraw::Static;
+                    self.draw_shaped_caret(frame, row, pos, shape);
+                }
                 *ime_cursor = Some(target);
-                self.draw_shaped_caret(frame, row, pos, shape);
             } else if self.caret_animates() {
                 // 滑动中的光标可能位于其他行上，行都画完之后再画，不会被后面绘制的行遮住。
-                *caret = CaretDraw::Sliding(CaretTarget::new(
-                    self.doc.id,
-                    pos,
-                    target,
-                    self.app.caret_scrolls(),
-                ));
+                *caret = CaretDraw::Sliding(
+                    CaretTarget::new(self.doc.id, pos, bar_rect, self.app.caret_scrolls()),
+                    None,
+                );
                 *ime_cursor = Some(target);
             } else {
                 *caret = CaretDraw::Static;
@@ -1135,11 +1161,10 @@ impl Screen<'_> {
     /// 按下期间也会播放。
     fn caret_animates(&self) -> bool {
         self.focused
-            && self.app.smooth_caret() != SmoothCaret::Off
+            && self.app.caret_effects_enabled()
             && self.app.animations_on()
-            // 有选区时（拖动、Shift 单击、双击选词、行号栏选行）光标跟随指针；单击留下
-            // 点选区，仍从旧位置滑过去。
-            && self.doc.selection.is_empty()
+            // Vim 模式下可视选择期间也允许平滑/拖尾动画；非 Vim 模式仅点选区播放。
+            && (self.vim_caret.is_some() || self.doc.selection.is_empty())
             && self.doc.extra_selections().is_empty()
             && self.motion.is_none()
             && self.app.preedit_at(Focus::Editor).is_empty()
@@ -1152,6 +1177,52 @@ impl Screen<'_> {
     ///
     /// 块覆盖当前字符，行尾与空行占一格。实心块上的字符用背景色重画。
     /// 实心块与横线随光标闪烁，空心块不闪烁。
+    /// 计算方块或下划线光标的目标矩形（以及方块光标下方的字符簇，供静止时反色重绘）。
+    fn shaped_caret_target(
+        &self,
+        row: &Row<'_>,
+        pos: usize,
+        shape: CaretShape,
+    ) -> (Rect, Option<BlockGlyph>) {
+        let lh = self.lh;
+        let (part, x) = self.place(row, pos);
+        let y = row.y + part as f32 * lh;
+        let col = pos - row.line_start;
+        let x = x + row.gaps.at(col) as f32 * self.cell;
+        let base_width = self.char_width(row, part, col);
+        let width = if col < row.chars.len() {
+            let len = winc_emoji::sequence_len(row.chars[col..].iter().copied());
+            let span = text::sequence_cells(row.chars[col..col + len].iter().copied(), 0, 1);
+            if len > 1 && span > 0 {
+                span as f32 * self.cell
+            } else {
+                base_width
+            }
+        } else {
+            base_width
+        }
+        .max(1.0);
+        match shape {
+            CaretShape::Underline => (Rect::new(x, y + lh - 2.0, width, 2.0), None),
+            CaretShape::Block | CaretShape::Hollow => {
+                let glyph = if col < row.chars.len() {
+                    let len = winc_emoji::sequence_len(row.chars[col..].iter().copied()).max(1);
+                    let end = (col + len).min(row.chars.len());
+                    Some(BlockGlyph {
+                        x,
+                        y,
+                        width,
+                        baseline: row.baseline + part as f32 * lh,
+                        chars: row.chars[col..end].to_vec(),
+                    })
+                } else {
+                    None
+                };
+                (Rect::new(x, y, width, lh), glyph)
+            }
+        }
+    }
+
     fn draw_shaped_caret(
         &self,
         frame: &mut Frame<'_>,
@@ -1270,7 +1341,15 @@ impl Screen<'_> {
                 }
                 if curly {
                     let line_y = underline_rect(a, b, y, self.lh).y;
-                    draw_curly_underline(frame, (a, b), line_y, color, self.text_rect);
+                    crate::view::draw_diagnostic_underline(
+                        frame,
+                        self.app.config.diagnostic_underline.unwrap_or_default(),
+                        diagnostic.severity,
+                        (a, b),
+                        line_y,
+                        color,
+                        self.text_rect,
+                    );
                 }
                 let top = y.max(self.text_rect.y);
                 let bottom = (y + self.lh).min(self.text_rect.bottom());

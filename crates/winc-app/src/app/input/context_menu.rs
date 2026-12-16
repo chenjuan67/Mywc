@@ -452,6 +452,8 @@ pub enum MenuCommand {
     /// 设置中「光标移动」菜单的一项，参数为
     /// [`SmoothCaret::ALL`](winc_config::SmoothCaret::ALL) 中的序号（从 0 起）。
     SmoothCaret(usize),
+    /// [`CursorVfx::ALL`](winc_config::CursorVfx::ALL) 中的序号（从 0 起）。
+    CursorVfx(usize),
     /// 设置中「默认 Shell」菜单的一项：`None` 为系统默认，`Some(i)` 为检测到的第 `i` 个 shell
     /// （从 0 起）。
     DefaultShell(Option<usize>),

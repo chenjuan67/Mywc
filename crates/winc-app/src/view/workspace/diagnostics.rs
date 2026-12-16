@@ -6,7 +6,7 @@ use winc_lsp::Severity;
 use crate::app::App;
 use crate::app::lsp::DiagSummary;
 use crate::theme::Palette;
-use crate::view::{draw_curly_underline, ui_text_small};
+use crate::view::{draw_diagnostic_underline, ui_text_small};
 
 /// 诊断计数徽标的内边距、最小宽度与高度（逻辑像素）。
 const DIAG_BADGE_PAD: f32 = 4.0;
@@ -55,6 +55,7 @@ pub(in crate::view) fn draw_diag_badge(
 /// 在文件或目录名称 `x0..x1` 下方绘制诊断波浪线（Error 红色、Warning 琥珀色）。
 pub(in crate::view) fn draw_diag_wave(
     p: &Palette,
+    style: winc_config::DiagnosticUnderline,
     frame: &mut Frame<'_>,
     severity: Option<Severity>,
     (x0, x1): (f32, f32),
@@ -64,8 +65,10 @@ pub(in crate::view) fn draw_diag_wave(
     if let Some(severity) = severity
         && x1 > x0
     {
-        draw_curly_underline(
+        draw_diagnostic_underline(
             frame,
+            style,
+            Some(severity),
             (x0, x1),
             row.bottom() - 3.5,
             diag_color(p, severity),

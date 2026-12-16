@@ -350,8 +350,19 @@ pub fn tree_row_slot(
     block: Option<(usize, usize)>,
     hidden: f32,
 ) -> (Rect, Rect) {
-    let y_of = |v: usize| tree.y + v as f32 * TREE_ROW - scroll;
-    let mut row = Rect::new(tree.x, y_of(v), tree.w, TREE_ROW);
+    tree_row_slot_sized(tree, scroll, v, block, hidden, TREE_ROW)
+}
+
+pub fn tree_row_slot_sized(
+    tree: Rect,
+    scroll: f32,
+    v: usize,
+    block: Option<(usize, usize)>,
+    hidden: f32,
+    row_h: f32,
+) -> (Rect, Rect) {
+    let y_of = |v: usize| tree.y + v as f32 * row_h - scroll;
+    let mut row = Rect::new(tree.x, y_of(v), tree.w, row_h);
     let mut clip = tree;
 
     match block {

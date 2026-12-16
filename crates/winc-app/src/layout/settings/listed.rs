@@ -54,6 +54,8 @@ pub struct Listed {
     /// 「快捷键冲突」一组列出的键：与 `Ctrl` 组合、Vim 有命令、编辑区也有快捷键的字符。Vim
     /// 模式关闭时为空，不列出这一组。
     pub vim_keys: Vec<char>,
+    /// 当前选中的平滑光标模式，用于动态显示对应动画参数。
+    pub smooth_caret: winc_config::SmoothCaret,
     /// 「请求头」一组列出的请求头名称，即 `ai.headers` 中的各项，按名称排列。
     pub ai_headers: Vec<&'static str>,
     /// 插件为某些语言开启了保存时格式化时「保存时格式化」一行的说明。

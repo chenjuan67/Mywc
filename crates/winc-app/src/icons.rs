@@ -11,12 +11,14 @@ mod files;
 mod search;
 mod settings;
 mod symbols;
+mod theme;
 mod writing;
 
 pub use files::*;
 pub use search::*;
 pub use settings::*;
 pub use symbols::*;
+pub use theme::{draw_themed_file, draw_themed_file_sized, draw_themed_folder, draw_themed_folder_sized, set_icon_theme};
 pub use writing::*;
 
 use std::f32::consts::{FRAC_PI_2, PI};

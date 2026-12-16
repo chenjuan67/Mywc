@@ -520,20 +520,21 @@ impl Listed {
         setting: Setting,
         (row, editing, described): (Rect, bool, bool),
         searching: bool,
+        m: &super::SettingsMetrics,
         measure: &mut dyn FnMut(&str, SettingsText) -> f32,
     ) -> Option<f32> {
         let base = Rect {
-            h: SETTINGS_ROW_TALL,
+            h: m.row_tall,
             ..row
         };
-        let control = control_rect(setting, base, editing);
+        let control = control_rect(setting, base, editing, m);
         match setting {
             Setting::FormatOnSave => {
                 let text = self.format_on_save_note.as_deref().filter(|_| described)?;
                 let room = description_room(row, control);
                 let mut measure = |line: &str| measure(line, SettingsText::Description);
                 let lines = description_lines(setting, text, room, &mut measure).len();
-                Some(SETTINGS_ROW_TALL + lines.saturating_sub(1) as f32 * SETTINGS_DESC_LINE)
+                Some(m.row_tall + lines.saturating_sub(1) as f32 * m.desc_line)
             }
             Setting::Plugin(index) => {
                 let text = self.plugin_details.get(index).map_or("", String::as_str);
@@ -553,18 +554,18 @@ impl Listed {
                 let lines = crate::layout::wrap_text(text, room, |line| {
                     measure(line, SettingsText::Description)
                 });
-                Some(SETTINGS_ROW_TALL + lines.len().saturating_sub(1) as f32 * SETTINGS_DESC_LINE)
+                Some(m.row_tall + lines.len().saturating_sub(1) as f32 * m.desc_line)
             }
-            Setting::PluginHeader(_) => Some(SETTINGS_ROW_TALL + 8.0),
+            Setting::PluginHeader(_) => Some(m.row_tall + 8.0),
             Setting::PluginProvides(plugin) => self.plugin_provides_height(plugin, row, measure),
-            Setting::PluginRun(..) | Setting::PluginLog(_) => Some(SETTINGS_ROW_TALL),
+            Setting::PluginRun(..) | Setting::PluginLog(_) => Some(m.row_tall),
             Setting::PluginShown(_, index) => self.plugin_shown_height(index, row, measure),
             Setting::PluginDetails(plugin) => {
                 let text = self.plugin_detail_text.get(plugin)?;
                 Some(
                     plugin_detail_lines(row, text, |line| measure(line, SettingsText::Description))
                         .len() as f32
-                        * SETTINGS_DESC_LINE
+                        * m.desc_line
                         + 16.0,
                 )
             }
@@ -576,7 +577,7 @@ impl Listed {
                 Some(
                     plugin_detail_lines(row, text, |line| measure(line, SettingsText::Description))
                         .len() as f32
-                        * SETTINGS_DESC_LINE
+                        * m.desc_line
                         + 16.0,
                 )
             }
@@ -585,7 +586,7 @@ impl Listed {
                 Some(
                     plugin_detail_lines(row, text, |line| measure(line, SettingsText::Description))
                         .len() as f32
-                        * SETTINGS_DESC_LINE
+                        * m.desc_line
                         + 16.0,
                 )
             }
@@ -598,7 +599,7 @@ impl Listed {
                 };
                 let text = &value.description;
                 if text.is_empty() {
-                    return Some(SETTINGS_ROW.max(checks));
+                    return Some(m.row.max(checks));
                 }
                 let indent = if searching {
                     PLUGIN_SETTING_INDENT
@@ -610,11 +611,11 @@ impl Listed {
                     measure(line, SettingsText::Description)
                 });
                 let text_h =
-                    SETTINGS_ROW_TALL + lines.len().saturating_sub(1) as f32 * SETTINGS_DESC_LINE;
+                    m.row_tall + lines.len().saturating_sub(1) as f32 * m.desc_line;
                 Some(text_h.max(checks))
             }
             Setting::PluginRememberedEmpty(_) | Setting::PluginRememberedValue(..) => {
-                Some(SETTINGS_ROW)
+                Some(m.row)
             }
             _ => None,
         }

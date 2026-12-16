@@ -106,3 +106,43 @@ fn writing_a_copy_to_user_config_uses_private_permissions_and_requires_utf8() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+
+#[test]
+fn command_window_opens_edits_and_executes_without_dirty_prompt() {
+    let (mut app, dir) = vim_app("vim-cmd-window", "alpha\nbeta\ngamma\n");
+    ex(&mut app, "set number");
+    keys(&mut app, "/");
+    app.set_focus(Focus::Editor);
+    app.vim_prompt_submit("beta");
+    assert_eq!(app.editor.documents.len(), 1);
+
+    // `q:` 打开命令行窗口，编辑后按 `<CR>` 执行。
+    keys(&mut app, "q:");
+    assert_eq!(app.editor.documents.len(), 2);
+    assert!(app.editor.panes.is_split());
+    assert_eq!(app.editor.active().unwrap().name(), "[Command Line]");
+    keys(&mut app, "i3<Esc><CR>");
+    assert_eq!(app.editor.documents.len(), 1);
+    assert!(!app.editor.panes.is_split());
+    assert!(!app.closing_pending());
+    assert_eq!(app.editor.active().unwrap().selection.head, 11);
+
+    // 再次打开 `q:` 并用 `:q` 关闭，不弹出保存询问。
+    keys(&mut app, "q:");
+    assert_eq!(app.editor.documents.len(), 2);
+    keys(&mut app, "iedited<Esc>");
+    ex(&mut app, "q");
+    assert_eq!(app.editor.documents.len(), 1);
+    assert!(!app.closing_pending());
+
+    // `q/` 打开查找历史窗口，编辑后按 `<CR>` 查找跳转。
+    keys(&mut app, "q/");
+    assert_eq!(app.editor.documents.len(), 2);
+    assert_eq!(app.editor.active().unwrap().name(), "[Search History]");
+    keys(&mut app, "ialpha<CR>");
+    assert_eq!(app.editor.documents.len(), 1);
+    assert_eq!(app.editor.active().unwrap().selection.head, 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

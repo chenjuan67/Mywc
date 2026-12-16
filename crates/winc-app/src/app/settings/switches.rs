@@ -44,7 +44,7 @@ impl App {
             Setting::HoverAbove => self.config.hover_above == Some(true),
             Setting::BracketColorization => self.bracket_pair_colorization(),
             Setting::HighlightActiveBracketPair => self.highlight_active_bracket_pair(),
-            Setting::CursorBlinking => self.config.cursor_blinking != Some(false),
+            Setting::CursorBlinking => self.config.cursor_blinking == Some(true),
             Setting::EditorLigatures => self.config.editor_font_ligatures == Some(true),
             Setting::ItalicComments => self.italic_comments(),
             Setting::WheelZoom => self.config.wheel_zoom != Some(false),

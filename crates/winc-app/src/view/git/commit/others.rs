@@ -690,7 +690,7 @@ fn draw_other_file(
     );
     if diag.is_some() {
         let diag_end = text_x + frame.measure(Font::ui(app.fonts.ui), &name);
-        draw_diag_wave(p, frame, diag, (text_x, diag_end), band, clip);
+        draw_diag_wave(p, app.config.diagnostic_underline.unwrap_or_default(), frame, diag, (text_x, diag_end), band, clip);
     }
     // 和当前仓库使用相同的名称排版与截断渐隐，底色随这一行的悬停状态变化。
     if end > text_end + 0.5 {

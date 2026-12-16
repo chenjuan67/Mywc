@@ -650,3 +650,232 @@ pub(super) fn matching_brace(app: &mut App, index: usize) -> Option<(usize, usiz
     app.caches.brace_cache.insert(pane, (key, found));
     found
 }
+
+/// 静止时的方块光标下方字符信息，用于在动画收敛后用背景色重绘字符以保证清晰可读。
+#[derive(Debug, Clone)]
+pub(super) struct BlockGlyph {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub baseline: f32,
+    pub chars: Vec<char>,
+}
+
+/// 用多边形绘制一条连接 `(x0, y0)` 和 `(x1, y1)`、宽 `thickness` 的细线段。
+fn draw_segment_quad(
+    frame: &mut Frame<'_>,
+    (x0, y0): (f32, f32),
+    (x1, y1): (f32, f32),
+    thickness: f32,
+    color: Color,
+    clip: Rect,
+) {
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let len = dx.hypot(dy);
+    if len < 0.01 {
+        return;
+    }
+    let half = thickness * 0.5;
+    let nx = -dy / len * half;
+    let ny = dx / len * half;
+    let quad = [
+        (x0 + nx, y0 + ny),
+        (x1 + nx, y1 + ny),
+        (x1 - nx, y1 - ny),
+        (x0 - nx, y0 - ny),
+    ];
+    frame.polygon(&quad, color, clip);
+}
+
+/// 绘制主光标的平滑动画、Neovide 四角弹性拖尾及粒子/冲击波特效。
+pub(super) fn draw_animated_caret(
+    app: &App,
+    frame: &mut Frame<'_>,
+    render: &crate::app::animation::CaretRender,
+    block_glyph: Option<&BlockGlyph>,
+    clip: Rect,
+) {
+    use crate::app::animation::VfxDraw;
+
+    // 先绘制所有粒子、波纹与线框残影，位于光标本体之下。
+    for item in &render.vfx {
+        match *item {
+            VfxDraw::Particle {
+                x,
+                y,
+                size,
+                color,
+                diamond,
+            } => {
+                let half = size * 0.5;
+                if diamond {
+                    let pts = [
+                        (x, y - half),
+                        (x + half, y),
+                        (x, y + half),
+                        (x - half, y),
+                    ];
+                    frame.polygon(&pts, color, clip);
+                } else {
+                    frame.rect_clipped(
+                        Rect::new(x - half, y - half, size, size),
+                        half * 0.6,
+                        color,
+                        clip,
+                    );
+                }
+            }
+            VfxDraw::Ring {
+                cx,
+                cy,
+                radius,
+                stroke,
+                color,
+            } => {
+                let rect = Rect::new(cx - radius, cy - radius, radius * 2.0, radius * 2.0);
+                frame.stroke_rounded(rect, radius, cpui_render::StrokeStyle::new(stroke), color, clip);
+            }
+            VfxDraw::DiamondRing {
+                cx,
+                cy,
+                rx,
+                ry,
+                thickness,
+                color,
+            } => {
+                let pts = [
+                    (cx, cy - ry),
+                    (cx + rx, cy),
+                    (cx, cy + ry),
+                    (cx - rx, cy),
+                ];
+                for i in 0..4 {
+                    draw_segment_quad(frame, pts[i], pts[(i + 1) % 4], thickness, color, clip);
+                }
+            }
+            VfxDraw::WireQuad {
+                corners,
+                thickness,
+                color,
+            } => {
+                for i in 0..4 {
+                    draw_segment_quad(
+                        frame,
+                        corners[i],
+                        corners[(i + 1) % 4],
+                        thickness,
+                        color,
+                        clip,
+                    );
+                }
+            }
+        }
+    }
+
+    // 移动过程中始终保持光标可见，静止后按闪烁状态显示。
+    if !render.moving && !app.blink.visible {
+        return;
+    }
+
+    if render.kitty_trail {
+        // Kitty 式彗尾：在光标底层绘制 5 层从尾端向目标光标渐变的半透明多边形，
+        // 尾端轻盈羽化，靠近光标本体处平滑过渡到设定的不透明度。
+        const LAYERS: usize = 5;
+        let base_color = render.trail_color.unwrap_or(app.palette.caret);
+        let target_alpha = render.opacity.clamp(0.1, 1.0);
+        let layer_alpha = if target_alpha >= 0.999 {
+            0.35
+        } else {
+            1.0 - (1.0 - target_alpha).powf(1.0 / LAYERS as f32)
+        };
+        let tail = render.corners;
+        let r = render.rect;
+        let head = [
+            (r.x, r.y),
+            (r.right(), r.y),
+            (r.right(), r.bottom()),
+            (r.x, r.bottom()),
+        ];
+        for layer in 0..LAYERS {
+            let t = layer as f32 / LAYERS as f32;
+            let mut pts = [(0.0f32, 0.0f32); 4];
+            for i in 0..4 {
+                pts[i] = (
+                    tail[i].0 + (head[i].0 - tail[i].0) * t,
+                    tail[i].1 + (head[i].1 - tail[i].1) * t,
+                );
+            }
+            frame.polygon(&pts, base_color.alpha(layer_alpha), clip);
+        }
+        // Kitty 模式下光标本体已即时到位，直接实色绘制在彗尾上方。
+        frame.rect_clipped(render.rect, 1.0, app.palette.caret, clip);
+    } else if render.smear {
+        // Neovide 移动过程中按配置的不透明度绘制，静止后恢复完全不透明。
+        let caret_color = app.palette.caret.alpha(render.opacity.clamp(0.2, 1.0));
+        frame.polygon(&render.corners, caret_color, clip);
+    } else {
+        let caret_color = if render.moving {
+            app.palette.caret.alpha(0.82)
+        } else {
+            app.palette.caret
+        };
+        frame.rect_clipped(render.rect, 1.0, caret_color, clip);
+    }
+
+    // 方块光标静止到位、Kitty 即时到位，或移动过程中已覆盖到目标字符中心时，
+    // 立即用背景色重绘目标字符，避免等动画完全收敛后字符才“冒出来”。
+    if let Some(glyph) = block_glyph
+        && let Some(&c) = glyph.chars.first()
+        && (!render.moving
+            || render.kitty_trail
+            || caret_covers_point(
+                render,
+                glyph.x + glyph.width * 0.5,
+                glyph.y + app.fonts.line_height * 0.5,
+            ))
+    {
+        let p = &*app.palette;
+        if app.render_control_characters()
+            && let Some(label) = text::control_label(c)
+        {
+            draw_control_label(
+                app,
+                frame,
+                (glyph.x, glyph.y, glyph.width),
+                label,
+                p.editor_bg,
+                clip,
+            );
+        } else if !c.is_whitespace() && !c.is_control() {
+            let font = (Font::mono(app.fonts.code), app.metrics.cell, glyph.width);
+            let at = (glyph.x, glyph.baseline);
+            draw_grid_cluster(frame, font, at, (&glyph.chars, 0), p.editor_bg, clip);
+        }
+    }
+}
+
+/// 判断当前动画光标（四边形拖尾或矩形）是否已覆盖指定点 `(px, py)`。
+fn caret_covers_point(render: &crate::app::animation::CaretRender, px: f32, py: f32) -> bool {
+    if !render.smear {
+        let r = render.rect;
+        return px >= r.x && px <= r.right() && py >= r.y && py <= r.bottom();
+    }
+    let c = render.corners;
+    let mut pos = false;
+    let mut neg = false;
+    for i in 0..4 {
+        let (x0, y0) = c[i];
+        let (x1, y1) = c[(i + 1) % 4];
+        let cross = (x1 - x0) * (py - y0) - (y1 - y0) * (px - x0);
+        if cross > 0.0 {
+            pos = true;
+        } else if cross < 0.0 {
+            neg = true;
+        }
+        if pos && neg {
+            return false;
+        }
+    }
+    true
+}

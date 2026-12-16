@@ -812,6 +812,26 @@ fn ui_text(
     label(frame, app, app.fonts.ui, (x, row), text, color, clip)
 }
 
+/// 与 [`ui_text`] 相同，文字加粗；用于文件树目录名称以区分层级。
+fn ui_text_bold(
+    frame: &mut Frame<'_>,
+    app: &App,
+    x: f32,
+    row: Rect,
+    text: &str,
+    color: Color,
+    clip: Rect,
+) -> f32 {
+    let size = app.fonts.ui;
+    let baseline = if text.chars().any(|c| c >= '\u{2E80}') {
+        ui_baseline(app, row, size)
+    } else {
+        let cap = app.metrics.ui.cap_height * size / app.fonts.ui;
+        (row.y + row.h / 2.0 + cap / 2.0).round()
+    };
+    frame.text(Font::ui(size).bold(), (x, baseline), text, color, clip)
+}
+
 /// 与 [`ui_text`] 相同，文字倾斜；用于预览标签的名称。
 fn ui_text_italic(
     frame: &mut Frame<'_>,
@@ -861,11 +881,52 @@ fn draw_file_icon(
     file_name: &str,
     clip: Rect,
 ) -> f32 {
+    draw_file_icon_sized(frame, p, (x, cy), file_name, 15.0, clip)
+}
+
+fn draw_file_icon_sized(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    (x, cy): (f32, f32),
+    file_name: &str,
+    logical: f32,
+    clip: Rect,
+) -> f32 {
+    if icons::draw_themed_file_sized(frame, p, (x, cy), file_name, logical, clip) {
+        return x + icons::FILE_WIDTH;
+    }
     let (glyph, color) = p.file_icon(file_name);
     // 不取整：文件图标均由线条构成，`cy` 本身落在半像素上（[`icon_center_y`]）；取整上沿会使图标
     // 比同一行的侧栏开关、修改圆点、加号低约半个像素。
     icons::file(frame, (x, cy - 7.5), glyph, color, clip);
     x + icons::FILE_WIDTH
+}
+
+/// 绘制目录图标，垂直中心在 `cy`；优先使用外部图标主题，否则回退到内置线条目录图标。
+fn draw_folder_icon(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    (x, cy): (f32, f32),
+    folder_name: &str,
+    open: bool,
+    clip: Rect,
+) {
+    draw_folder_icon_sized(frame, p, (x, cy), folder_name, open, 15.0, clip);
+}
+
+fn draw_folder_icon_sized(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    (x, cy): (f32, f32),
+    folder_name: &str,
+    open: bool,
+    logical: f32,
+    clip: Rect,
+) {
+    if icons::draw_themed_folder_sized(frame, p, (x, cy), folder_name, open, logical, clip) {
+        return;
+    }
+    icons::folder(frame, (x, (cy - 6.0).round()), open, p.folder, clip);
 }
 
 fn center(rect: Rect) -> (f32, f32) {
@@ -1386,6 +1447,17 @@ fn draw_curly_underline(
     color: Color,
     clip: Rect,
 ) {
+    draw_curly_underline_with_width(frame, (x0, x1), y, TEXT_LINE_WIDTH, color, clip);
+}
+
+fn draw_curly_underline_with_width(
+    frame: &mut Frame<'_>,
+    (x0, x1): (f32, f32),
+    y: f32,
+    width: f32,
+    color: Color,
+    clip: Rect,
+) {
     let start = x0.max(clip.x);
     let end = x1.min(clip.right());
     let first = x0 + ((start - x0) / CURLY_STEP).floor() * CURLY_STEP;
@@ -1402,7 +1474,75 @@ fn draw_curly_underline(
             Stroke::Line(x, a, (x + CURLY_STEP).min(x1), b)
         })
         .collect();
-    frame.stroke(&wave, TEXT_LINE_WIDTH, color, clip);
+    frame.stroke(&wave, width, color, clip);
+}
+
+fn draw_segmented_underline(
+    frame: &mut Frame<'_>,
+    (x0, x1): (f32, f32),
+    y: f32,
+    period: f32,
+    dash: f32,
+    thickness: f32,
+    color: Color,
+    clip: Rect,
+) {
+    let start = x0.max(clip.x);
+    let end = x1.min(clip.right());
+    let first = x0 + ((start - x0) / period).floor() * period;
+    for i in 0.. {
+        let x = first + i as f32 * period;
+        if x >= end {
+            break;
+        }
+        let from = x.max(x0);
+        let to = (x + dash).min(x1);
+        if to > from {
+            frame.rect_clipped(Rect::new(from, y, to - from, thickness), 0.0, color, clip);
+        }
+    }
+}
+
+/// 按配置的组合样式绘制诊断下划线（报错 / 警告 / 提示）。
+pub(in crate::view) fn draw_diagnostic_underline(
+    frame: &mut Frame<'_>,
+    style: winc_config::DiagnosticUnderline,
+    severity: Option<winc_lsp::Severity>,
+    (x0, x1): (f32, f32),
+    y: f32,
+    color: Color,
+    clip: Rect,
+) {
+    use winc_config::DiagnosticUnderline;
+    use winc_lsp::Severity;
+
+    match (style, severity) {
+        (DiagnosticUnderline::CurlyDashed, Some(Severity::Error)) => {
+            draw_curly_underline_with_width(frame, (x0, x1), y, TEXT_LINE_WIDTH, color, clip);
+        }
+        (DiagnosticUnderline::CurlyDashed, Some(Severity::Warning) | None) => {
+            draw_segmented_underline(frame, (x0, x1), y, 5.0, 3.0, 1.2, color, clip);
+        }
+        (DiagnosticUnderline::BoldCurlyDotted, Some(Severity::Error)) => {
+            draw_curly_underline_with_width(frame, (x0, x1), y, 1.85, color, clip);
+        }
+        (DiagnosticUnderline::BoldCurlyDotted, Some(Severity::Warning) | None) => {
+            draw_segmented_underline(frame, (x0, x1), y, 3.0, 1.5, 1.5, color, clip);
+        }
+        (DiagnosticUnderline::CurlySolid, Some(Severity::Error)) => {
+            draw_curly_underline_with_width(frame, (x0, x1), y, TEXT_LINE_WIDTH, color, clip);
+        }
+        (DiagnosticUnderline::CurlySolid, Some(Severity::Warning) | None) => {
+            let from = x0.max(clip.x);
+            let to = x1.min(clip.right());
+            if to > from {
+                frame.rect_clipped(Rect::new(from, y, to - from, 1.2), 0.0, color, clip);
+            }
+        }
+        (_, Some(Severity::Information | Severity::Hint)) => {
+            draw_segmented_underline(frame, (x0, x1), y, 3.0, 1.2, 1.2, color, clip);
+        }
+    }
 }
 
 /// 在 `row` 的右端垂直居中绘制快捷键的圆角键帽。

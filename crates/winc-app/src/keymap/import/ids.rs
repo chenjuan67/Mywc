@@ -955,7 +955,7 @@ pub(super) fn from_idea(id: &str) -> Vec<Action> {
 }
 
 /// 返回 VS Code 中命令 id 为 `id` 的操作对应的全部命令（同一个 id 对应多个命令时一并返回）。
-pub(super) fn from_vscode(id: &str) -> Vec<Action> {
+pub(crate) fn from_vscode(id: &str) -> Vec<Action> {
     let mut out = Vec::new();
     for &(action, _, code) in IDS {
         if code.contains(&id) && !out.contains(&action) {

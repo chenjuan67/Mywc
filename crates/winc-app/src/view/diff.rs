@@ -970,7 +970,15 @@ fn draw_body(
                 if curly {
                     let line_y = super::editor::underline_rect(a, b, y, lh).y;
                     let color = super::editor::severity_color(p, diagnostic.severity);
-                    draw_curly_underline(frame, (a, b), line_y, color, pane.text);
+                    crate::view::draw_diagnostic_underline(
+                        frame,
+                        app.config.diagnostic_underline.unwrap_or_default(),
+                        diagnostic.severity,
+                        (a, b),
+                        line_y,
+                        color,
+                        pane.text,
+                    );
                 }
                 let top = y.max(pane.text.y);
                 let bottom = (y + lh).min(pane.text.bottom());

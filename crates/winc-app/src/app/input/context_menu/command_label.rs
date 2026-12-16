@@ -369,6 +369,9 @@ pub(super) fn command_label(command: MenuCommand) -> &'static str {
         MenuCommand::SmoothCaret(i) => winc_config::SmoothCaret::ALL
             .get(i)
             .map_or("", |&choice| crate::layout::smooth_caret_label(choice)),
+        MenuCommand::CursorVfx(i) => winc_config::CursorVfx::ALL
+            .get(i)
+            .map_or("", |&choice| crate::layout::cursor_vfx_label(choice)),
         MenuCommand::Locale(i) => winc_i18n::LocaleChoice::ALL
             .get(i)
             .map_or("", |&choice| crate::layout::locale_label(choice)),

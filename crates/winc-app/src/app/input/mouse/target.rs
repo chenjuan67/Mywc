@@ -977,7 +977,7 @@ impl App {
         let tree = self.layout.tree;
         if self.panels.sidebar.visible && tree.contains(x, y) {
             let rows = self.editor.workspace.as_ref().map_or(0, |w| w.rows().len());
-            let content = (rows as f32 + 1.0) * TREE_ROW;
+            let content = (rows as f32 + 1.0) * self.tree_row_height();
 
             if x >= tree.right() - SCROLLBAR_HIT
                 && let Some(thumb) = scrollbar_thumb(tree, self.panels.tree.scroll, content)

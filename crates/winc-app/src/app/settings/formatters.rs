@@ -712,6 +712,7 @@ impl App {
             | Setting::TerminalCursorStyle
             | Setting::TerminalTheme
             | Setting::SmoothCaret
+            | Setting::CursorVfx
             | Setting::Zoom
             | Setting::BackgroundImage
             | Setting::BackgroundFit
@@ -751,6 +752,7 @@ impl App {
                         MenuTarget::CursorStyle(setting)
                     }
                     Setting::SmoothCaret => MenuTarget::SmoothCaret,
+                    Setting::CursorVfx => MenuTarget::CursorVfx,
                     Setting::Zoom => MenuTarget::Zoom,
                     Setting::BackgroundImage => MenuTarget::BackgroundImage,
                     Setting::AiCommitPrompt => MenuTarget::CommitPrompt,

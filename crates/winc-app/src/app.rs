@@ -1019,6 +1019,8 @@ pub struct App {
     pub(crate) clipboard: editor::clipboard::Clipboard,
     /// Vim 模式的状态；Vim 模式关闭时为 `None`。
     pub(crate) vim: Option<Box<vim::VimState>>,
+    /// 独立的 VS Code 风格 `keybindings.json` 规则与热重载状态。
+    pub(crate) user_keybindings: input::keybindings::UserKeybindings,
 
     // 查找条和跳转条
     /// 编辑区顶部的输入条：查找条与跳转条。

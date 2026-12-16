@@ -278,6 +278,9 @@ impl App {
             MenuTarget::SmoothCaret => (0..winc_config::SmoothCaret::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::SmoothCaret(i), true))
                 .collect(),
+            MenuTarget::CursorVfx => (0..winc_config::CursorVfx::ALL.len())
+                .map(|i| MenuEntry::Item(MenuCommand::CursorVfx(i), true))
+                .collect(),
             MenuTarget::DefaultShell => default_shell_menu(self.terminal.shells.len()),
             MenuTarget::HostShell => default_shell_menu(self.host_shells().len()),
             MenuTarget::Proxy => ProxyMode::LISTED
@@ -513,6 +516,19 @@ impl App {
                         MenuEntry::Item(MenuCommand::ToggleBlame, true),
                     ]);
                 }
+                // 光标动画与 Neovide 特效快捷菜单：右键即可切换风格。
+                let mut cursor_items: Vec<MenuEntry> = (0..winc_config::SmoothCaret::ALL.len())
+                    .map(|i| MenuEntry::Item(MenuCommand::SmoothCaret(i), true))
+                    .collect();
+                cursor_items.push(MenuEntry::Separator);
+                cursor_items.extend(
+                    (0..winc_config::CursorVfx::ALL.len())
+                        .map(|i| MenuEntry::Item(MenuCommand::CursorVfx(i), true)),
+                );
+                menu.extend([
+                    MenuEntry::Separator,
+                    MenuEntry::Submenu(t!("settings-cursor-vfx").into(), cursor_items),
+                ]);
                 menu
             }
             // 可编辑的预览：选区即文档的选区，剪切、复制、粘贴按编辑区的方式处理。
@@ -1215,6 +1231,7 @@ impl App {
                 | MenuTarget::CursorStyle(_)
                 | MenuTarget::PathSeparator(_)
                 | MenuTarget::SmoothCaret
+                | MenuTarget::CursorVfx
                 | MenuTarget::Zoom
                 | MenuTarget::BackgroundImage
                 | MenuTarget::CommitPrompt
@@ -1252,6 +1269,7 @@ impl App {
             MenuTarget::CursorStyle(setting) => Some(setting),
             MenuTarget::PathSeparator(setting) => Some(setting),
             MenuTarget::SmoothCaret => Some(Setting::SmoothCaret),
+            MenuTarget::CursorVfx => Some(Setting::CursorVfx),
             MenuTarget::Zoom => Some(Setting::Zoom),
             MenuTarget::BackgroundImage => Some(Setting::BackgroundImage),
             MenuTarget::BackgroundFit => Some(Setting::BackgroundFit),

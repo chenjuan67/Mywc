@@ -4,6 +4,7 @@ use winc_i18n::t;
 
 use super::Setting;
 use crate::layout::{SETTINGS_GLYPH_PAD, SETTINGS_LOGO};
+use crate::theme::SETTINGS_PRODUCT_H;
 use cpui_render::Rect;
 
 /// 社区群组（Telegram）的地址。
@@ -36,10 +37,11 @@ pub struct ProductParts {
 impl ProductParts {
     /// 根据产品信息一行 `row` 计算各部分的位置（见 [`SETTINGS_PRODUCT_H`]）。
     pub fn new(row: Rect) -> ProductParts {
+        let scale = (row.h / SETTINGS_PRODUCT_H).max(1.0);
         let x = (row.x + (row.w - SETTINGS_LOGO) / 2.0).round();
-        let logo = Rect::new(x, row.y + 20.0, SETTINGS_LOGO, SETTINGS_LOGO);
-        let name = Rect::new(row.x, logo.bottom() + 10.0, row.w, 28.0);
-        let version = Rect::new(row.x, name.bottom() + 2.0, row.w, 24.0);
+        let logo = Rect::new(x, row.y + (20.0 * scale).round(), SETTINGS_LOGO, SETTINGS_LOGO);
+        let name = Rect::new(row.x, logo.bottom() + (10.0 * scale).round(), row.w, (28.0 * scale).round());
+        let version = Rect::new(row.x, name.bottom() + 2.0, row.w, (24.0 * scale).round());
         ProductParts {
             logo,
             name,

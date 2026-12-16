@@ -197,6 +197,7 @@ fn mapping(mode: Mode, keys: &str, to: &str) -> Mapping {
         mode,
         keys: notation::parse(keys),
         to: Mapped::Keys(notation::parse(to)),
+        remap: false,
     }
 }
 
@@ -216,6 +217,7 @@ fn mappings_wait_for_more_keys_and_do_not_recurse() {
             mode: Mode::Normal,
             keys: notation::parse("gs"),
             to: Mapped::Command("Save".into()),
+            remap: false,
         },
     ]);
     // 插入模式下等待中的字符先显示，匹配之后撤回。
@@ -278,4 +280,53 @@ fn mappings_wait_for_more_keys_and_do_not_recurse() {
         (s.register('a').as_str(), s.register('0').as_str()),
         ("Y", "three")
     );
+}
+
+
+#[test]
+fn command_window_emits_app_command_and_executes() {
+    use winc_vim::{AppCommand, CommandWindowKind};
+
+    let mut s = Session::new("alpha\nbeta\ngamma\n");
+    s.keys("q:");
+    assert_eq!(s.host.apps, [AppCommand::CommandWindow(CommandWindowKind::Command)]);
+    s.host.apps.clear();
+
+    s.keys("q/");
+    assert_eq!(
+        s.host.apps,
+        [AppCommand::CommandWindow(CommandWindowKind::SearchForward)]
+    );
+    s.host.apps.clear();
+
+    s.keys("q?");
+    assert_eq!(
+        s.host.apps,
+        [AppCommand::CommandWindow(CommandWindowKind::SearchBackward)]
+    );
+    s.host.apps.clear();
+
+    s.vim.execute_command_window(
+        &mut s.shared,
+        &mut s.host,
+        CommandWindowKind::SearchForward,
+        "beta",
+    );
+    assert_eq!(s.caret(), (1, 0));
+    assert_eq!(s.shared.search_history(), ["beta"]);
+
+    s.vim.execute_command_window(
+        &mut s.shared,
+        &mut s.host,
+        CommandWindowKind::Command,
+        "w",
+    );
+    assert_eq!(
+        s.host.apps,
+        [AppCommand::Write {
+            path: None,
+            force: false
+        }]
+    );
+    assert_eq!(s.shared.command_history(), ["w"]);
 }

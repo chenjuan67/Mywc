@@ -255,6 +255,7 @@ pub(crate) fn compute_plugin_split(
     detail_scroll: f32,
     editing: Option<Setting>,
     themes: &Themes,
+    metrics: &super::super::SettingsMetrics,
     measure: &mut dyn FnMut(&str, SettingsText) -> f32,
 ) -> SplitResult {
     let tab_bar = Rect::new(body.x, body.y, body.w, PLUGIN_TAB_BAR_H);
@@ -328,6 +329,7 @@ pub(crate) fn compute_plugin_split(
             drawn_detail,
             editing,
             themes,
+            metrics,
             rows,
             measure,
         ),
@@ -491,6 +493,7 @@ fn layout_empty(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn layout_installed(
     mut split: PluginSplit,
     listed: &Listed,
@@ -498,6 +501,7 @@ fn layout_installed(
     drawn_detail: f32,
     editing: Option<Setting>,
     themes: &Themes,
+    metrics: &super::super::SettingsMetrics,
     mut rows: Vec<SettingRow>,
     measure: &mut dyn FnMut(&str, SettingsText) -> f32,
 ) -> SplitResult {
@@ -614,14 +618,14 @@ fn layout_installed(
                 let is_editing = editing == Some(setting);
                 let place = (Rect::new(x, y, group_w, 0.0), is_editing, described);
                 let h = listed
-                    .plugin_row_height(setting, place, false, measure)
+                    .plugin_row_height(setting, place, false, metrics, measure)
                     .unwrap_or_else(|| {
-                        row_height(setting, place, themes, &mut |text| {
+                        row_height(setting, place, themes, metrics, &mut |text| {
                             measure(text, SettingsText::Description)
                         })
                     });
                 let row = Rect::new(x, y, group_w, h);
-                let control = control_rect(setting, row, is_editing);
+                let control = control_rect(setting, row, is_editing, metrics);
                 split.detail_rows.push(SettingRow {
                     setting,
                     row,

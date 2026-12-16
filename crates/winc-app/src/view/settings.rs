@@ -214,7 +214,7 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
             SettingsPage::LanguageServices => app.motion.module_fx.lsp.opacity(app.lsp_enabled()),
             _ => 1.0,
         };
-        let full = Rect::new(row.x, row.y, row.w, SETTINGS_NAV_ROW);
+        let full = Rect::new(row.x, row.y, row.w, layout.metrics.nav_row);
         frame.with_opacity(opacity, |frame| {
             draw_nav_row(app, frame, layout, page, row, full);
         });
@@ -322,7 +322,7 @@ fn draw_body(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) -> O
     // 没有匹配的设置项：在正文顶部说明，与组内名称左对齐。
     if layout.searching && layout.rows.is_empty() {
         let x = body.x + SETTINGS_PAD + SETTINGS_INSET;
-        let line = Rect::new(x, body.y, body.w, SETTINGS_ROW);
+        let line = Rect::new(x, body.y, body.w, layout.metrics.row);
         let text = t!("settings-search-empty");
         ui_text(frame, app, x, line, text, p.text_muted, body);
         return None;
@@ -475,7 +475,8 @@ fn draw_row(
         Some((setting, error)) if *setting == row.setting => Some(error.clone()),
         _ => None,
     };
-    let tall = row.row.h >= SETTINGS_ROW_TALL;
+    let metrics = crate::layout::SettingsMetrics::from_ui_size(app.fonts.ui);
+    let tall = row.row.h >= metrics.row_tall;
     match row.setting.control() {
         // 主题的缩略图排满整行，名称是上面的组标题。
         SettingControl::ThemeList
@@ -483,7 +484,7 @@ fn draw_row(
         | SettingControl::Product
         | SettingControl::Preview => {}
         _ if tall => {
-            let (top, bottom) = two_lines(row.row);
+            let (top, bottom) = two_lines_scaled(row.row, metrics.scale);
             let end = ui_text(frame, app, x, top, &label, p.text, clip);
             if show_reset {
                 draw_reset(app, frame, row.setting, (end, top), clip);
@@ -541,7 +542,7 @@ fn draw_row(
                             Cow::Borrowed(line)
                         };
                         let at =
-                            Rect::new(x, bottom.y + i as f32 * SETTINGS_DESC_LINE, room, bottom.h);
+                            Rect::new(x, bottom.y + i as f32 * metrics.desc_line, room, bottom.h);
                         ui_text_small(frame, app, x, at, &line, p.text_muted, clip);
                     }
                 }
@@ -954,8 +955,16 @@ pub(in crate::view) fn update_status(app: &App) -> (String, Color) {
 
 /// 返回两行高的设置行中，名称所在的行和下方说明所在的行。
 fn two_lines(row: Rect) -> (Rect, Rect) {
-    let top = Rect::new(row.x, row.y + 5.0, row.w, 26.0);
-    let bottom = Rect::new(row.x, top.bottom() - 2.0, row.w, 20.0);
+    two_lines_scaled(row, 1.0)
+}
+
+fn two_lines_scaled(row: Rect, scale: f32) -> (Rect, Rect) {
+    let pad = (5.0 * scale).round();
+    let top_h = (26.0 * scale).round();
+    let overlap = (2.0 * scale).round();
+    let bottom_h = (20.0 * scale).round();
+    let top = Rect::new(row.x, row.y + pad, row.w, top_h);
+    let bottom = Rect::new(row.x, top.bottom() - overlap, row.w, bottom_h);
     (top, bottom)
 }
 
@@ -1039,7 +1048,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         Setting::UiFont => (app.config.ui_font.clone(), t!("settings-font-default")),
         Setting::TerminalFont => (
             app.config.terminal_font.clone(),
-            t!("settings-terminal-font-default"),
+            "JetBrainsMonoNL Nerd Font",
         ),
         Setting::MarkdownFont => (
             app.config.markdown_font.clone(),
@@ -1089,6 +1098,10 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
             app.config.word_separators.clone(),
             winc_core::movement::DEFAULT_WORD_SEPARATORS,
         ),
+        Setting::CaretKittyColor => (
+            app.config.cursor_animation.kitty.color.clone(),
+            t!("settings-caret-kitty-color-default"),
+        ),
         Setting::FilesExclude => (
             crate::app::exclude_text(&app.config.files_exclude),
             t!("settings-files-exclude-none"),
@@ -1107,7 +1120,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
             app.config.ai_api_key.as_deref().map(masked),
             t!("settings-ai-api-key-unset"),
         ),
-        _ => (app.config.editor_font.clone(), t!("settings-font-default")),
+        _ => (app.config.editor_font.clone(), "JetBrainsMonoNL Nerd Font"),
     };
     // 字体和路径输入框的文字不进入右端的按钮。
     let area = if font || browse {

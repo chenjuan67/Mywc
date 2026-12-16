@@ -102,11 +102,29 @@ pub fn terminal_theme_label(choice: winc_config::ThemeChoice) -> &'static str {
 
 /// 返回「光标移动」设置中选项 `choice` 的名字。
 pub fn smooth_caret_label(choice: winc_config::SmoothCaret) -> &'static str {
-    use winc_config::SmoothCaret::{Gliding, Off, Snappy};
+    use winc_config::SmoothCaret::{Gliding, Kitty, Neovide, Off, Snappy};
     match choice {
         Off => t!("settings-smooth-caret-off"),
         Snappy => t!("settings-smooth-caret-snappy"),
         Gliding => t!("settings-smooth-caret-gliding"),
+        Neovide => t!("settings-smooth-caret-neovide"),
+        Kitty => t!("settings-smooth-caret-kitty"),
+    }
+}
+
+/// 返回「光标特效」设置中选项 `choice` 的名字。
+pub fn cursor_vfx_label(choice: winc_config::CursorVfx) -> &'static str {
+    use winc_config::CursorVfx::{
+        Off, Pixiedust, Railgun, Ripple, Sonicboom, Torpedo, Wireframe,
+    };
+    match choice {
+        Off => t!("settings-cursor-vfx-off"),
+        Railgun => t!("settings-cursor-vfx-railgun"),
+        Torpedo => t!("settings-cursor-vfx-torpedo"),
+        Pixiedust => t!("settings-cursor-vfx-pixiedust"),
+        Sonicboom => t!("settings-cursor-vfx-sonicboom"),
+        Ripple => t!("settings-cursor-vfx-ripple"),
+        Wireframe => t!("settings-cursor-vfx-wireframe"),
     }
 }
 

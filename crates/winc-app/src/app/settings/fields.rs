@@ -239,6 +239,7 @@ fn plain_text(config: &mut Config, setting: Setting) -> &mut Option<String> {
         Setting::MarkdownImageName => &mut config.markdown_image_name,
         Setting::TerminalStartFolder => &mut config.terminal_start_folder,
         Setting::WordSeparators => &mut config.word_separators,
+        Setting::CaretKittyColor => &mut config.cursor_animation.kitty.color,
         _ => &mut config.ai_api_key,
     }
 }

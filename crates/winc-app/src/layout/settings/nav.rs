@@ -25,19 +25,20 @@ impl NavParts {
         search_x: f32,
         nav_top: f32,
         scroll: f32,
+        m: &SettingsMetrics,
         share: impl Fn(SettingsPage) -> f32,
     ) -> Self {
         let row_inset = if nav_top > 0.0 { 10.0 } else { 8.0 };
         let search_y = if nav_top > 0.0 {
             nav.y + nav_top
         } else {
-            nav.y + (SETTINGS_HEADER - SETTINGS_CONTROL_H) / 2.0
+            nav.y + (m.header - m.control_h) / 2.0
         };
         let search = Rect::new(
             search_x,
             search_y,
             (nav.right() - row_inset - search_x).max(0.0),
-            SETTINGS_CONTROL_H,
+            m.control_h,
         );
         let top = (search.bottom() + 4.0).min(nav.bottom());
         let list = Rect::new(nav.x, top, nav.w, (nav.bottom() - top - 4.0).max(0.0));
@@ -50,9 +51,9 @@ impl NavParts {
                     nav.x + row_inset,
                     y,
                     (nav.w - 2.0 * row_inset).max(0.0),
-                    SETTINGS_NAV_ROW * share,
+                    m.nav_row * share,
                 );
-                y += (SETTINGS_NAV_ROW + SETTINGS_NAV_GAP) * share;
+                y += (m.nav_row + SETTINGS_NAV_GAP) * share;
                 (share > 0.0).then_some((page, row))
             })
             .collect();

@@ -1,0 +1,57 @@
+{
+  "name": "Tokyo Night",
+  "dark": true,
+  "colors": {
+    "frame": "#16161e",
+    "card": "#1a1b26",
+    "popup": "#16161e",
+    "text": "#c0caf5",
+    "textMuted": "#a9b1d6",
+    "textDim": "#565f89",
+    "accent": "#7aa2f7",
+    "accentFill": "#7aa2f7cc",
+    "selection": "#283457",
+    "error": "#f7768e",
+    "warning": "#e0af68",
+    "gutter": {
+      "normal": "#3b4261",
+      "current": "#737aa2"
+    },
+    "git": {
+      "modified": "#6183bb",
+      "added": "#449dab",
+      "deleted": "#914c54",
+      "conflict": "#e0af68cc"
+    },
+    "syntax": {
+      "text": "#c0caf5",
+      "keyword": "#9d7cd8",
+      "type": "#2ac3de",
+      "string": "#9ece6a",
+      "number": "#ff9e64",
+      "comment": "#565f89",
+      "function": "#7aa2f7",
+      "decorator": "#bb9af7",
+      "property": "#73daca",
+      "interpolation": "#f7768e"
+    },
+    "ansi": {
+      "black": "#15161e",
+      "red": "#f7768e",
+      "green": "#9ece6a",
+      "yellow": "#e0af68",
+      "blue": "#7aa2f7",
+      "magenta": "#bb9af7",
+      "cyan": "#7dcfff",
+      "white": "#a9b1d6",
+      "brightBlack": "#414868",
+      "brightRed": "#f7768e",
+      "brightGreen": "#9ece6a",
+      "brightYellow": "#e0af68",
+      "brightBlue": "#7aa2f7",
+      "brightMagenta": "#bb9af7",
+      "brightCyan": "#7dcfff",
+      "brightWhite": "#c0caf5"
+    }
+  }
+}

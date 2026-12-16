@@ -569,7 +569,7 @@ impl App {
             || self.motion.fold_motion.is_some()
             || self.motion.diff_fold.is_some()
             || self.git.combined.as_ref().is_some_and(|t| t.folding())
-            || self.motion.caret_motion.is_some_and(|m| m.moving())
+            || self.motion.caret_motion.as_ref().is_some_and(|m| m.moving())
             || self.scroll.glide.is_some()
             || self.scroll.wheel.glide.is_some()
             || !self.scroll.pane_glides.is_empty()
@@ -642,7 +642,7 @@ impl App {
 }
 
 mod caret;
-pub(crate) use caret::CaretTarget;
+pub(crate) use caret::{CaretRender, CaretTarget, VfxDraw};
 
 mod presence;
 pub use presence::*;

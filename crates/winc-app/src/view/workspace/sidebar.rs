@@ -16,7 +16,7 @@ use crate::app::animation::stage;
 use crate::app::{DropZone, Focus, LabelCause, LabelView, NameInput, TreeMotion};
 use crate::icons::Direction;
 use crate::layout::{
-    SidebarView, TREE_NAME_MIN, TreeTool, folding_tools, hscrollbar_thumb, tree_row_slot,
+    SidebarView, TREE_NAME_MIN, TreeTool, folding_tools, hscrollbar_thumb, tree_row_slot_sized,
     tree_tools,
 };
 use crate::theme::SCROLLBAR_HIT;
@@ -410,16 +410,17 @@ fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
         .motion
         .as_ref()
         .filter(|m| m.parent < rows.len());
+    let row_h = app.tree_row_height();
     let block = motion.map(TreeMotion::block);
     let removed: &[Entry] = motion.map_or(&[], |m| m.removed.as_slice());
     let reveal = motion.map_or(1.0, TreeMotion::reveal);
-    let hidden = motion.map_or(0.0, TreeMotion::hidden);
+    let hidden = motion.map_or(0.0, |m| m.hidden_sized(row_h));
     let total = rows.len() + removed.len() + usize::from(inserted.is_some());
 
     // 内容高度与点击、拖动滚动条使用的相同（见 `tree_max_scroll`：末尾多留一行），动画中减去
     // 尚未露出的高度。行数变少之后（收起目录、外部删除了文件），滚动位置在这里夹回有效范围；
     // 收起动画中，滚动位置随露出的高度平滑回收。
-    let content = (total + 1) as f32 * TREE_ROW - hidden;
+    let content = (total + 1) as f32 * row_h - hidden;
     let scroll = app
         .panels
         .tree
@@ -465,8 +466,9 @@ fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
                         return None;
                     }
                     let first = start + usize::from(merged);
-                    let (top, _) = tree_row_slot(tree, scroll, first, block, hidden);
-                    let (last, clip) = tree_row_slot(tree, scroll, start + count, block, hidden);
+                    let (top, _) = tree_row_slot_sized(tree, scroll, first, block, hidden, row_h);
+                    let (last, clip) =
+                        tree_row_slot_sized(tree, scroll, start + count, block, hidden, row_h);
                     let bottom = last.bottom().min(clip.bottom());
                     Some(Rect::new(
                         tree.x + 8.0,
@@ -481,15 +483,15 @@ fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
         }
     }
 
-    let first = (scroll / TREE_ROW).floor().max(0.0) as usize;
-    let visible = (tree.h / TREE_ROW).ceil() as usize + 1 + (hidden / TREE_ROW).ceil() as usize;
+    let first = (scroll / row_h).floor().max(0.0) as usize;
+    let visible = (tree.h / row_h).ceil() as usize + 1 + (hidden / row_h).ceil() as usize;
     // 横向滚动使缩进、图标和名称一起左移；底色的圆角矩形不动。
     let shift = -app.panels.tree.scroll_x;
     let mut segments = Vec::new();
     let mut widest: f32 = 0.0;
 
     for v in first..(first + visible).min(total) {
-        let (row, row_clip) = tree_row_slot(tree, scroll, v, block, hidden);
+        let (row, row_clip) = tree_row_slot_sized(tree, scroll, v, block, hidden, row_h);
 
         // 输入行（重命名时是原条目所在的行）改为绘制输入框，不绘制条目。
         if editing == Some(v) {
@@ -570,26 +572,52 @@ pub(in crate::view) fn tree_name_cut(
     x + label_width(app, frame, entry) > name_limit(app, entry)
 }
 
-/// 在父目录箭头的正下方绘制缩进参考线，各行的线段首尾相接。
+/// 在父目录箭头的正下方绘制缩进参考线，各行的线段首尾相接；
+/// 平时柔和显示，悬停文件树时提亮，并高亮当前打开文件所在直接父目录的参考线。
 fn draw_tree_indent_guides(
     app: &App,
     frame: &mut Frame<'_>,
     indent: f32,
     depth: usize,
+    entry_path: Option<&Path>,
     row: Rect,
     clip: Rect,
 ) {
     if app.config.tree_show_indent_guides == Some(false) {
         return;
     }
+    let p = &*app.palette;
+    let tree_hovered = matches!(app.pointer.hover, Hover::TreeRow(_))
+        || app.layout.tree.contains(app.mouse().0, app.mouse().1);
+    let base_alpha = if tree_hovered { 0.65 } else { 0.35 };
+    let base_color = p.indent_guide.alpha(p.indent_guide.a * base_alpha);
+
+    let active_parent = if let (Some(ws), Some(active)) = (
+        app.editor.workspace.as_ref(),
+        app.editor.active().and_then(|d| d.path.as_deref()),
+    ) {
+        ws.row_of(active)
+            .and_then(|i| ws.rows().get(i)?.parent)
+            .and_then(|pi| ws.rows().get(pi))
+            .map(|parent| (parent.depth, parent.path.as_path()))
+    } else {
+        None
+    };
+
     for level in 0..depth {
+        let is_active_scope = match (active_parent, entry_path) {
+            (Some((parent_depth, parent_path)), Some(path)) => {
+                level == parent_depth && path.starts_with(parent_path)
+            }
+            _ => false,
+        };
+        let color = if is_active_scope {
+            p.accent.alpha(0.65)
+        } else {
+            base_color
+        };
         let x = (indent + level as f32 * TREE_INDENT + 4.0).round();
-        frame.rect_clipped(
-            Rect::new(x, row.y, 1.0, row.h),
-            0.0,
-            app.palette.indent_guide,
-            clip,
-        );
+        frame.rect_clipped(Rect::new(x, row.y, 1.0, row.h), 0.0, color, clip);
     }
 }
 
@@ -668,17 +696,37 @@ fn draw_tree_entry(
     } else {
         row_color(p, selected, focused, hovered)
     };
-    if !selected && shows_current(app, entry) {
+    let is_current = shows_current(app, entry);
+    if !selected && is_current {
         frame.rect_clipped(pill.0, pill.1, p.current_file, clip);
     }
     if let Some(color) = background {
         frame.rect_clipped(pill.0, pill.1, color, clip);
     }
+    if selected || is_current {
+        let bar_h = (pill.0.h - 6.0).max(0.0);
+        let bar = Rect::new(pill.0.x, pill.0.y + 3.0, 2.5, bar_h);
+        let bar_color = if focused || is_current {
+            p.accent
+        } else {
+            p.accent.alpha(0.6)
+        };
+        frame.rect_clipped(bar, 1.25, bar_color, clip);
+    }
 
     let indent = row.x + 14.0 + shift;
     let cy = icon_center_y(app, row, app.fonts.ui);
+    let icon_size = tree_icon_size(row.h);
 
-    draw_tree_indent_guides(app, frame, indent, entry.depth, row, clip);
+    draw_tree_indent_guides(
+        app,
+        frame,
+        indent,
+        entry.depth,
+        Some(entry.path.as_path()),
+        row,
+        clip,
+    );
 
     let mut x = indent + entry.depth as f32 * TREE_INDENT;
 
@@ -690,10 +738,9 @@ fn draw_tree_entry(
     x += 14.0;
 
     if entry.kind == EntryKind::Dir {
-        let top = (cy - 6.0).round();
-        icons::folder(frame, (x, top), entry.expanded, p.folder, clip);
+        draw_folder_icon_sized(frame, p, (x, cy), &entry.name, entry.expanded, icon_size, clip);
     } else {
-        draw_file_icon(frame, p, (x + 1.5, cy), &entry.name, clip);
+        draw_file_icon_sized(frame, p, (x + 1.5, cy), &entry.name, icon_size, clip);
     }
     if entry.symlink {
         let backdrop = (p.sidebar_bg, background);
@@ -745,14 +792,15 @@ fn draw_tree_entry(
         let w = (label_x + view.width + CHAIN_GAP - text_clip.x).max(0.0);
         Rect::new(text_clip.x, text_clip.y, w.min(text_clip.w), text_clip.h)
     };
-    draw_old_label(app, frame, (label_x, row), &view, color, text_clip);
+    let is_dir = entry.kind == EntryKind::Dir;
+    draw_old_label(app, frame, (label_x, row), &view, color, is_dir, text_clip);
     if entry.chain().is_empty() {
         let shown = if view.common > 0 {
             color
         } else {
             color.alpha(color.a * view.alpha)
         };
-        ui_text(frame, app, label_x, row, &label, shown, text_clip);
+        tree_text(frame, app, label_x, row, &label, shown, is_dir, text_clip);
     } else {
         let style = (color, selected);
         let parts = folded
@@ -858,6 +906,12 @@ fn draw_sticky(
                 segments,
             );
         }
+        frame.rect_clipped(
+            Rect::new(tree.x, bottom - 1.0, tree.w, 1.0),
+            0.0,
+            p.border.alpha(0.7),
+            tree,
+        );
     });
 }
 
@@ -895,7 +949,7 @@ fn draw_name_input(
     let indent = row.x + 14.0 + shift;
     let x = indent + depth as f32 * TREE_INDENT + 14.0;
 
-    draw_tree_indent_guides(app, frame, indent, depth, row, row_clip);
+    draw_tree_indent_guides(app, frame, indent, depth, None, row, row_clip);
 
     // 重命名目录时仍然绘制箭头，使该行看起来就是原来的那一行变成了输入框。
     let open = match entry.rename {
@@ -910,10 +964,11 @@ fn draw_name_input(
         None => true,
     };
 
+    let icon_size = tree_icon_size(row.h);
     if kind == EntryKind::Dir {
-        icons::folder(frame, (x, (cy - 6.0).round()), open, p.folder, row_clip);
+        draw_folder_icon_sized(frame, p, (x, cy), entry.field.text(), open, icon_size, row_clip);
     } else {
-        draw_file_icon(frame, p, (x + 1.5, cy), entry.field.text(), row_clip);
+        draw_file_icon_sized(frame, p, (x + 1.5, cy), entry.field.text(), icon_size, row_clip);
     }
 
     // 出错时底色里右侧留出显示原因的位置，文字只使用剩余宽度。
@@ -953,13 +1008,51 @@ pub(in crate::view) const CHAIN_SEPARATOR: f32 = 0.45;
 pub(in crate::view) const CHAIN_GAP: f32 = 4.0;
 /// 合并显示的目录放不下时代替被折叠的各级的记号。
 pub(in crate::view) const CHAIN_FOLD: &str = "…";
+/// 合并显示的目录之间使用的轻量分隔符。
+const CHAIN_SEP: &str = "›";
+
+/// 根据文件树行高计算外部主题图标的逻辑尺寸（15..=20px）。
+fn tree_icon_size(row_h: f32) -> f32 {
+    (row_h * 0.64).round().clamp(15.0, 20.0)
+}
+
+fn tree_font(size: f32, bold: bool) -> Font {
+    if bold {
+        Font::ui(size).bold()
+    } else {
+        Font::ui(size)
+    }
+}
+
+fn tree_text(
+    frame: &mut Frame<'_>,
+    app: &App,
+    x: f32,
+    row: Rect,
+    text: &str,
+    color: Color,
+    bold: bool,
+    clip: Rect,
+) -> f32 {
+    if bold {
+        ui_text_bold(frame, app, x, row, text, color, clip)
+    } else {
+        ui_text(frame, app, x, row, text, color, clip)
+    }
+}
 
 /// 返回文件树一行内名称起点的 x 坐标：位于缩进、箭头和图标之后，再加上横向滚动偏移
 /// `shift`（为负值）。
 ///
-/// 目录和文件的图标同宽。
+/// 当行高大于默认 [`TREE_ROW`] 时，按图标放大比例额外增加间距。
 fn tree_label_x(row: Rect, depth: usize, shift: f32) -> f32 {
-    row.x + 48.0 + depth as f32 * TREE_INDENT + shift
+    let icon_size = tree_icon_size(row.h);
+    let extra = if row.h > TREE_ROW {
+        ((icon_size - 15.0) * 0.6).round() + 2.0
+    } else {
+        0.0
+    };
+    row.x + 48.0 + extra + depth as f32 * TREE_INDENT + shift
 }
 
 /// 是否名称末尾 `label_end` 超出了该行圆角底色的右边界。
@@ -1022,12 +1115,13 @@ pub(in crate::view) fn tree_overflow(app: &App, frame: &mut Frame<'_>) -> Option
     let row = match app.tree_sticky().into_iter().find(|s| s.index == index) {
         Some(sticky) => sticky.rect,
         None => {
-            tree_row_slot(
+            tree_row_slot_sized(
                 tree,
                 drawn_scroll(app.panels.tree.scroll),
                 app.tree_slot_of(index),
                 None,
                 0.0,
+                app.tree_row_height(),
             )
             .0
         }
@@ -1091,12 +1185,13 @@ pub(in crate::view) fn overflow_row(app: &App, index: usize) -> Rect {
     match app.tree_sticky().into_iter().find(|s| s.index == index) {
         Some(sticky) => sticky.rect,
         None => {
-            tree_row_slot(
+            tree_row_slot_sized(
                 tree,
                 drawn_scroll(app.panels.tree.scroll),
                 app.tree_slot_of(index),
                 None,
                 0.0,
+                app.tree_row_height(),
             )
             .0
         }
@@ -1152,6 +1247,7 @@ fn draw_overflow_band(
         frame.rect_clipped(rect, radii, color, clip);
     }
 
+    let is_dir = entry.kind == EntryKind::Dir;
     let color = tree_entry_color(app, entry);
     if let Some(view) = view.filter(|view| closing && !view.old.is_empty()) {
         // 收回中的内容：相同的前缀不淡，其余随过渡淡出。
@@ -1160,30 +1256,31 @@ fn draw_overflow_band(
         let mut at = x;
         for (k, name) in view.old.iter().enumerate() {
             let alpha = if k < view.common { 1.0 } else { view.old_alpha };
-            let width = frame.measure(Font::ui(app.fonts.ui), name);
-            ui_text(
+            let width = frame.measure(tree_font(app.fonts.ui, is_dir), name);
+            tree_text(
                 frame,
                 app,
                 at,
                 row,
                 name,
                 color.alpha(color.a * alpha),
+                is_dir,
                 clip,
             );
             if k + 1 < view.old.len() {
                 let bar = separator.alpha(separator.a * alpha);
-                ui_text(frame, app, at + width + CHAIN_GAP, row, "/", bar, clip);
+                ui_text(frame, app, at + width + CHAIN_GAP, row, CHAIN_SEP, bar, clip);
             }
             at += width + step;
         }
         return;
     }
     if let Some(view) = view {
-        draw_old_label(app, frame, (x, row), view, color, clip);
+        draw_old_label(app, frame, (x, row), view, color, is_dir, clip);
     }
     let mut end = x;
     if entry.chain().is_empty() {
-        end = ui_text(frame, app, x, row, &entry.label(), color, clip);
+        end = tree_text(frame, app, x, row, &entry.label(), color, is_dir, clip);
     } else {
         draw_chain(
             app,
@@ -1209,6 +1306,7 @@ fn draw_tree_diag_wave(
 ) {
     super::diagnostics::draw_diag_wave(
         &app.palette,
+        app.config.diagnostic_underline.unwrap_or_default(),
         frame,
         app.tree_diagnostic_severity(&entry.path),
         span,
@@ -1254,7 +1352,7 @@ fn part_name<'a>(entry: &'a Entry, part: Option<usize>) -> Cow<'a, str> {
 
 /// 返回相邻两部分的间距：分隔符和两侧的留白。
 fn chain_step(app: &App, frame: &mut Frame<'_>) -> f32 {
-    frame.measure(Font::ui(app.fonts.ui), "/") + CHAIN_GAP * 2.0
+    frame.measure(Font::ui(app.fonts.ui), CHAIN_SEP) + CHAIN_GAP * 2.0
 }
 
 /// 绘制过渡中淡出的旧内容，相同的前缀由新内容绘制，这里跳过。
@@ -1264,6 +1362,7 @@ fn draw_old_label(
     (start, row): (f32, Rect),
     view: &LabelView,
     color: Color,
+    is_dir: bool,
     clip: Rect,
 ) {
     if view.old.is_empty() {
@@ -1274,12 +1373,12 @@ fn draw_old_label(
     let separator = color.alpha(color.a * CHAIN_SEPARATOR * view.old_alpha);
     let mut x = start;
     for (k, name) in view.old.iter().enumerate() {
-        let width = frame.measure(Font::ui(app.fonts.ui), name);
+        let width = frame.measure(tree_font(app.fonts.ui, is_dir), name);
         if k >= view.common {
-            ui_text(frame, app, x, row, name, text, clip);
+            tree_text(frame, app, x, row, name, text, is_dir, clip);
         }
         if k + 1 < view.old.len() && k + 1 > view.common {
-            ui_text(frame, app, x + width + CHAIN_GAP, row, "/", separator, clip);
+            ui_text(frame, app, x + width + CHAIN_GAP, row, CHAIN_SEP, separator, clip);
         }
         x += width + step;
     }
@@ -1288,15 +1387,17 @@ fn draw_old_label(
 /// 返回这一行名称的宽度（逻辑像素）；合并显示的目录含各级之间的分隔符和留白。
 fn label_width(app: &App, frame: &mut Frame<'_>, entry: &Entry) -> f32 {
     let size = app.fonts.ui;
+    let is_dir = entry.kind == EntryKind::Dir;
+    let font = tree_font(size, is_dir);
     let chain = entry.chain();
     if chain.is_empty() {
-        return frame.measure(Font::ui(size), &entry.name);
+        return frame.measure(font, &entry.name);
     }
     let names: f32 = chain
         .iter()
-        .map(|path| frame.measure(Font::ui(size), &winc_editor::segment_name(path)))
+        .map(|path| frame.measure(font, &winc_editor::segment_name(path)))
         .sum();
-    let slash = frame.measure(Font::ui(size), "/") + CHAIN_GAP * 2.0;
+    let slash = frame.measure(Font::ui(size), CHAIN_SEP) + CHAIN_GAP * 2.0;
     names + slash * (chain.len() - 1) as f32
 }
 
@@ -1326,9 +1427,10 @@ fn draw_chain(
         .or_else(|| ws.and_then(|w| w.segment()))
         .unwrap_or(&entry.path);
     let emphasize = dropping.is_some() || selected && ws.is_some_and(|w| !w.multi_selected());
+    let is_dir = entry.kind == EntryKind::Dir;
     let faded = color.alpha(color.a * CHAIN_DIM);
     let separator = color.alpha(color.a * CHAIN_SEPARATOR);
-    let slash = frame.measure(Font::ui(app.fonts.ui), "/");
+    let slash = frame.measure(Font::ui(app.fonts.ui), CHAIN_SEP);
     let step = slash + CHAIN_GAP * 2.0;
     let every: Vec<Option<usize>>;
     let parts = match parts {
@@ -1347,7 +1449,7 @@ fn draw_chain(
             Some(i) => {
                 let path = &chain[*i];
                 let name = winc_editor::segment_name(path);
-                let width = frame.measure(Font::ui(app.fonts.ui), &name);
+                let width = frame.measure(tree_font(app.fonts.ui, is_dir), &name);
                 let hovered = dropping.is_none()
                     && matches!(app.pointer.hover, Hover::TreeRow(_))
                     && app.panels.tree.hover_segment.as_ref() == Some(path);
@@ -1371,7 +1473,7 @@ fn draw_chain(
                     text
                 };
                 let text = text.alpha(text.a * fade);
-                ui_text(frame, app, x, row, &name, text, clip);
+                tree_text(frame, app, x, row, &name, text, is_dir, clip);
                 let left = if k == 0 { x } else { x - step / 2.0 };
                 report(left, x + width + step / 2.0, path);
                 width
@@ -1384,7 +1486,7 @@ fn draw_chain(
         };
         if k + 1 < parts.len() {
             let bar = separator.alpha(separator.a * fade);
-            ui_text(frame, app, x + width + CHAIN_GAP, row, "/", bar, clip);
+            ui_text(frame, app, x + width + CHAIN_GAP, row, CHAIN_SEP, bar, clip);
         }
         x += width + step;
     }
@@ -1403,11 +1505,12 @@ fn chain_folded(
         return None;
     }
     let size = app.fonts.ui;
+    let font = tree_font(size, entry.kind == EntryKind::Dir);
     let widths: Vec<f32> = chain
         .iter()
-        .map(|path| frame.measure(Font::ui(size), &winc_editor::segment_name(path)))
+        .map(|path| frame.measure(font, &winc_editor::segment_name(path)))
         .collect();
-    let step = frame.measure(Font::ui(size), "/") + CHAIN_GAP * 2.0;
+    let step = frame.measure(Font::ui(size), CHAIN_SEP) + CHAIN_GAP * 2.0;
     let fold = frame.measure(Font::ui(size), CHAIN_FOLD);
     Some(fold_chain(
         &widths,

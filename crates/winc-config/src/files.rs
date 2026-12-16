@@ -69,6 +69,17 @@ pub(crate) fn config_dir() -> Option<PathBuf> {
     portable_dir().or_else(user_config_dir)
 }
 
+/// 返回独立的用户键位绑定文件（`keybindings.json`）路径：便携版位于 `data/keybindings.json`，
+/// 否则位于用户配置目录下。
+pub fn keybindings_path() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("keybindings.json"))
+}
+
+/// 返回外部图标主题目录：便携版位于 `data/icon-themes`，否则位于用户配置目录下的 `icon-themes`。
+pub fn icon_themes_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("icon-themes"))
+}
+
 /// 返回存放可以随时删除的缓存的目录；无法确定用户目录时返回 `None`。目录不一定已经存在。
 ///
 /// 各平台按自己的约定：

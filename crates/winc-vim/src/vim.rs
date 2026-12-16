@@ -5,6 +5,7 @@
 //! 插入模式中的输入由宿主执行，经 [`Vim::typed`] 记录，供次数与点重复重放。
 
 mod block;
+mod easymotion;
 mod edit;
 mod ex;
 mod global;
@@ -22,6 +23,7 @@ mod substitute;
 mod surround;
 mod view;
 
+pub use easymotion::{DEFAULT_EASYMOTION_KEYS, EasyMotionConfig, EasyMotionMarker, EasyMotionPhase};
 pub use map::{Mapped, Mapping};
 pub(crate) use options::option_names;
 pub use options::{Options, option_list};
@@ -132,6 +134,10 @@ pub struct Shared {
     last_macro: Option<char>,
     /// 用户的映射。
     mappings: Vec<Mapping>,
+    /// `<Leader>` 对应的按键序列，用于 EasyMotion 触发。
+    pub leader: Vec<Key>,
+    /// EasyMotion 配置。
+    pub easymotion: EasyMotionConfig,
     /// 最近一次按键中是否有命令失败；回放按键时据此中止。
     failed: bool,
 }
@@ -199,6 +205,10 @@ pub struct Vim {
     ex_last: bool,
     /// 等待映射的后续按键期间保存的按键，以及各按键是否已显示在文本里。
     mapped: Vec<(Key, bool)>,
+    /// 进行中的 EasyMotion 状态。
+    easymotion: Option<easymotion::State>,
+    /// 等待 `<Leader><Leader>` EasyMotion 触发期间缓存的按键。
+    em_prefix: Vec<Key>,
 }
 
 impl Default for Vim {
@@ -234,6 +244,8 @@ impl Default for Vim {
             in_global: false,
             ex_last: true,
             mapped: Vec::new(),
+            easymotion: None,
+            em_prefix: Vec::new(),
         }
     }
 }
@@ -324,6 +336,9 @@ impl Vim {
 
     /// 处理不经过映射的按键 `key`，返回是否已由 Vim 层处理。
     fn key_raw(&mut self, shared: &mut Shared, host: &mut impl Host, key: Key) -> bool {
+        if self.easymotion.is_some() {
+            return self.easymotion_key(shared, host, key);
+        }
         if self.confirm.is_some() {
             self.confirm_key(host, key);
             self.resume_if_done(host);
@@ -338,6 +353,19 @@ impl Vim {
         if self.mode == Mode::Insert {
             return self.insert_key(shared, host, key);
         }
+        if self.try_easymotion_trigger(shared, host, key) {
+            return true;
+        }
+        self.key_raw_after_em(shared, host, key)
+    }
+
+    /// 跳过 EasyMotion 前缀检测，直接把按键交给命令解析器。
+    pub(super) fn key_raw_after_em(
+        &mut self,
+        shared: &mut Shared,
+        host: &mut impl Host,
+        key: Key,
+    ) -> bool {
         let handled = match self.parser.feed(self.mode, key) {
             Outcome::Pending => return true,
             Outcome::Command(command) => {
@@ -378,6 +406,7 @@ impl Vim {
     pub fn cancel_pending(&mut self) {
         self.parser.reset();
         self.mapped.clear();
+        self.cancel_easymotion();
     }
 
     /// 回到普通模式并结束未完成的撤销分组；切换文档之前对原文档调用。
@@ -397,6 +426,7 @@ impl Vim {
         self.line.clear();
         self.typeahead.clear();
         self.mapped.clear();
+        self.cancel_easymotion();
         self.in_global = false;
         self.context = None;
         self.change_index = None;
@@ -420,6 +450,7 @@ impl Vim {
         self.line.clear();
         self.typeahead.clear();
         self.mapped.clear();
+        self.cancel_easymotion();
         self.confirm = None;
         self.in_global = false;
         self.context = None;
@@ -978,7 +1009,7 @@ impl Vim {
             Action::Focus(_) | Action::Alternate => self.app_action(host, action, command.count),
             // 由 `ask` 处理。
             Action::CommandLine => {}
-            Action::Record => self.start_recording(arg),
+            Action::Record => self.start_recording(host, arg),
             Action::Play => self.play_register(shared, host, command.count, arg),
             Action::RepeatSubstitute | Action::RepeatSubstituteAll => {
                 self.repeat_substitute(shared, host, action == Action::RepeatSubstituteAll);

@@ -1,0 +1,57 @@
+{
+  "name": "Kanagawa Wave",
+  "dark": true,
+  "colors": {
+    "frame": "#16161d",
+    "card": "#1f1f28",
+    "popup": "#16161d",
+    "text": "#dcd7ba",
+    "textMuted": "#c8c093",
+    "textDim": "#727169",
+    "accent": "#7e9cd8",
+    "accentFill": "#7e9cd8cc",
+    "selection": "#2d4f67",
+    "error": "#e82424",
+    "warning": "#ff9e3b",
+    "gutter": {
+      "normal": "#54546d",
+      "current": "#ff9e3b"
+    },
+    "git": {
+      "modified": "#dca561",
+      "added": "#76946a",
+      "deleted": "#c34043",
+      "conflict": "#e6c384cc"
+    },
+    "syntax": {
+      "text": "#dcd7ba",
+      "keyword": "#957fb8",
+      "type": "#7aa89f",
+      "string": "#98bb6c",
+      "number": "#d27e99",
+      "comment": "#727169",
+      "function": "#7e9cd8",
+      "decorator": "#ffa066",
+      "property": "#e6c384",
+      "interpolation": "#e46876"
+    },
+    "ansi": {
+      "black": "#16161d",
+      "red": "#c34043",
+      "green": "#76946a",
+      "yellow": "#c0a36e",
+      "blue": "#7e9cd8",
+      "magenta": "#957fb8",
+      "cyan": "#6a9589",
+      "white": "#c8c093",
+      "brightBlack": "#727169",
+      "brightRed": "#e82424",
+      "brightGreen": "#98bb6c",
+      "brightYellow": "#e6c384",
+      "brightBlue": "#7fb4ca",
+      "brightMagenta": "#938aa9",
+      "brightCyan": "#7aa89f",
+      "brightWhite": "#dcd7ba"
+    }
+  }
+}

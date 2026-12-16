@@ -218,6 +218,19 @@ impl App {
         let Some(find) = self.bars.find.vim else {
             return false;
         };
+        let ctrl = self.pointer.modifiers.control_key();
+        if ctrl && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f")) {
+            let draft = self.bars.search.query.clone();
+            let kind = if find.forward {
+                winc_vim::CommandWindowKind::SearchForward
+            } else {
+                winc_vim::CommandWindowKind::SearchBackward
+            };
+            self.close_search();
+            self.vim_prompt_cancel();
+            self.vim_open_command_window(kind, Some(draft));
+            return true;
+        }
         match key {
             Key::Named(NamedKey::Enter) if !replacing => {
                 let pattern = vim_pattern(&self.bars.search, find);
@@ -262,6 +275,33 @@ impl App {
         } else if ctrl && base == "r" {
             line.register = true;
             true
+        } else if ctrl && base.eq_ignore_ascii_case("f") {
+            let kind = match self.bars.prompt_kind {
+                PromptKind::VimCommand => Some(winc_vim::CommandWindowKind::Command),
+                PromptKind::VimSearch { forward: true } => {
+                    Some(winc_vim::CommandWindowKind::SearchForward)
+                }
+                PromptKind::VimSearch { forward: false } => {
+                    Some(winc_vim::CommandWindowKind::SearchBackward)
+                }
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                let draft = self
+                    .bars
+                    .goto_input
+                    .as_ref()
+                    .map(|f| f.text().to_owned());
+                if let Some(state) = &mut self.vim {
+                    state.line = line;
+                }
+                self.close_prompt();
+                self.set_focus(Focus::Editor);
+                self.vim_prompt_cancel();
+                self.vim_open_command_window(kind, draft);
+                return true;
+            }
+            false
         } else {
             match key {
                 Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) => {
@@ -439,6 +479,11 @@ impl App {
             } => self.vim_write_to(&path, force),
             AppCommand::WriteAll => self.vim_save_all(),
             AppCommand::Quit { write, force } => {
+                if let Some(id) = active.filter(|id| self.vim_is_command_window(*id)) {
+                    self.vim_close_command_window(id);
+                    self.request_redraw();
+                    return;
+                }
                 // 差异中先保存可编辑一侧对应的文档，再关闭差异的标签。
                 let target = self.vim_document().map(|doc| doc.id);
                 if write && target.is_some() && target != active {
@@ -502,9 +547,9 @@ impl App {
             AppCommand::Alternate => self.vim_alternate(),
             AppCommand::GlobalMark { name, line } => self.vim_goto_global_mark(name, line),
             AppCommand::Help => self.vim_show_help(),
+            AppCommand::CommandWindow(kind) => self.vim_open_command_window(kind, None),
             AppCommand::Run(name) => {
-                let action = named_action(&name);
-                if !action.is_some_and(|action| self.run_action(action)) {
+                if !self.vim_run_named(&name) {
                     self.flash(t!("editor-vim-unsupported"));
                 }
             }
@@ -883,6 +928,89 @@ impl App {
         }
     }
 
+    /// 执行映射中指定的命令（支持 Winc 英文命令名及常见 VSCode 命令 ID）。
+    fn vim_run_named(&mut self, raw: &str) -> bool {
+        let name = raw.trim();
+        match name {
+            "workbench.action.closeSidebar" | "Close Sidebar" => {
+                if self.panels.sidebar.visible {
+                    self.set_sidebar(false);
+                    self.remember_session();
+                    if !self.focus.in_terminal() {
+                        self.set_focus(Focus::Editor);
+                    }
+                }
+                return true;
+            }
+            "workbench.action.focusLeftGroup" | "Focus Left Split" => {
+                if self.editor.panes.is_split() {
+                    self.run_action(Action::PreviousPane);
+                } else {
+                    self.vim_focus(winc_vim::Focusing::Left);
+                }
+                return true;
+            }
+            "workbench.action.focusRightGroup" | "Focus Right Split" => {
+                if self.editor.panes.is_split() {
+                    self.run_action(Action::NextPane);
+                } else {
+                    self.vim_focus(winc_vim::Focusing::Right);
+                }
+                return true;
+            }
+            "workbench.action.closeEditorsInGroup" | "Close Editors in Group" => {
+                let ids: Vec<DocumentId> = self
+                    .editor
+                    .tabs()
+                    .iter()
+                    .filter(|d| !d.is_pinned())
+                    .map(|d| d.id)
+                    .collect();
+                self.close_tabs(ids);
+                return true;
+            }
+            "editorScroll" | "editorScroll:up" | "Scroll Line Up" => {
+                let max = self.max_scroll_line().max(0.0);
+                if let Some(doc) = self.editor.active_mut() {
+                    let target = (doc.scroll_line - 1.0).clamp(0.0, max);
+                    crate::app::scroll::set_scroll_line(doc, target);
+                    if let Some(state) = &mut self.vim {
+                        state.scrolled_no_reveal = true;
+                    }
+                }
+                return true;
+            }
+            "editorScroll:down" | "Scroll Line Down" => {
+                let max = self.max_scroll_line().max(0.0);
+                if let Some(doc) = self.editor.active_mut() {
+                    let target = (doc.scroll_line + 1.0).clamp(0.0, max);
+                    crate::app::scroll::set_scroll_line(doc, target);
+                    if let Some(state) = &mut self.vim {
+                        state.scrolled_no_reveal = true;
+                    }
+                }
+                return true;
+            }
+            "workbench.action.terminal.selectAll" => {
+                self.terminal_select_all();
+                return true;
+            }
+            "workbench.action.terminal.copySelection" => {
+                self.terminal_copy(false);
+                return true;
+            }
+            "workbench.action.terminal.clearSelection" => {
+                if let Some(tab) = self.terminal.tab_mut() {
+                    tab.selection = None;
+                }
+                self.request_redraw();
+                return true;
+            }
+            _ => {}
+        }
+        named_action(name).is_some_and(|action| self.run_action(action))
+    }
+
     /// 返回配置中的映射；`<Leader>` 换成配置的按键。
     pub(super) fn vim_mappings(&self) -> Vec<Mapping> {
         let leader = self.config.vim_leader.as_deref().unwrap_or("\\");
@@ -899,14 +1027,26 @@ impl App {
                     VimMapMode::Insert => Mode::Insert,
                     VimMapMode::Operator => Mode::OperatorPending,
                 };
-                let to = match named_action(&mapping.to) {
-                    Some(_) => Mapped::Command(mapping.to.clone()),
-                    None => Mapped::Keys(notation::parse(&expand(&mapping.to))),
+                let to = if !mapping.commands.is_empty() {
+                    let keys = if mapping.to.is_empty() {
+                        Vec::new()
+                    } else {
+                        notation::parse(&expand(&mapping.to))
+                    };
+                    Mapped::Sequence {
+                        keys,
+                        commands: mapping.commands.clone(),
+                    }
+                } else if is_known_command(&mapping.to) {
+                    Mapped::Command(mapping.to.clone())
+                } else {
+                    Mapped::Keys(notation::parse(&expand(&mapping.to)))
                 };
                 Mapping {
                     mode,
                     keys: notation::parse(&expand(&mapping.keys)),
                     to,
+                    remap: mapping.remap,
                 }
             })
             .collect()
@@ -952,10 +1092,67 @@ impl App {
     }
 }
 
-/// 返回英文名为 `name` 的命令，不区分大小写。
-fn named_action(name: &str) -> Option<Action> {
+/// 是否为可识别的宿主命令名（含内置特殊命令与 VSCode 命令 ID）。
+fn is_known_command(name: &str) -> bool {
+    let name = name.trim();
+    matches!(
+        name,
+        "workbench.action.closeSidebar"
+            | "Close Sidebar"
+            | "workbench.action.focusLeftGroup"
+            | "Focus Left Split"
+            | "workbench.action.focusRightGroup"
+            | "Focus Right Split"
+            | "workbench.action.closeEditorsInGroup"
+            | "Close Editors in Group"
+            | "editorScroll"
+            | "editorScroll:up"
+            | "Scroll Line Up"
+            | "editorScroll:down"
+            | "Scroll Line Down"
+            | "workbench.action.terminal.selectAll"
+            | "workbench.action.terminal.copySelection"
+            | "workbench.action.terminal.clearSelection"
+    ) || named_action(name).is_some()
+}
+
+/// 返回英文名或 VSCode 命令 ID 对应的命令，不区分大小写。
+pub(in crate::app) fn named_action(name: &str) -> Option<Action> {
+    let trimmed = name.trim();
+    let vscode = match trimmed {
+        "workbench.action.showCommands" => Some(Action::ShowCommands),
+        "workbench.action.quickOpen" => Some(Action::QuickOpen),
+        "workbench.action.files.save" => Some(Action::Save),
+        "undo" => Some(Action::Undo),
+        "redo" => Some(Action::Redo),
+        "editor.action.fontZoomIn" => Some(Action::IncreaseFontSize),
+        "editor.action.fontZoomOut" => Some(Action::DecreaseFontSize),
+        "workbench.action.splitEditor" => Some(Action::SplitRight),
+        "workbench.view.explorer" => Some(Action::ShowFiles),
+        "workbench.files.action.focusFilesExplorer" => Some(Action::FocusSidebar),
+        "editor.action.jumpToBracket" => Some(Action::JumpToBracket),
+        "editor.action.rename" => Some(Action::LspRename),
+        "editor.action.outdentLines" => Some(Action::OutdentLines),
+        "editor.action.indentLines" => Some(Action::IndentLines),
+        "editor.action.quickFix" => Some(Action::LspCodeActions),
+        "editor.action.revealDefinition" | "editor.action.peekDefinition" => {
+            Some(Action::GoToDefinition)
+        }
+        "editor.action.referenceSearch.trigger" => Some(Action::FindReferences),
+        "editor.action.goToImplementation" => Some(Action::GoToImplementation),
+        "editor.action.goToTypeDefinition" => Some(Action::GoToTypeDefinition),
+        "go-to-next-error.nextInFiles.error" => Some(Action::LspNextProblem),
+        "workbench.action.navigateForward" => Some(Action::GoForward),
+        "workbench.action.navigateBack" => Some(Action::GoBack),
+        "workbench.action.closeAllEditors" => Some(Action::CloseAllTabs),
+        "editor.action.insertCursorBelow" => Some(Action::AddCursorBelow),
+        _ => None,
+    };
+    if vscode.is_some() {
+        return vscode;
+    }
     let actions = crate::app::palette().iter().copied();
     actions
         .into_iter()
-        .find(|action| action.english().eq_ignore_ascii_case(name.trim()))
+        .find(|action| action.english().eq_ignore_ascii_case(trimmed))
 }

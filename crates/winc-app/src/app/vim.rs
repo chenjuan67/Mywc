@@ -3,8 +3,9 @@
 //! Vim 模式关闭时 [`App::vim`] 为 `None`，按键路径上只多这一次判断，不创建任何状态。寄存器、
 //! 上一次修改等各窗口共用的状态保存在进程内的 [`shared`] 中，首次使用时创建。
 
-mod command;
+pub(in crate::app) mod command;
 mod host;
+mod im;
 mod keys;
 mod preview;
 mod side;
@@ -17,7 +18,10 @@ use winc_config::{CursorStyle, VimClipboard};
 use winc_core::{Lines, Selection};
 use winc_editor::{Command, Document, DocumentId, ModalPattern};
 use winc_i18n::t;
-use winc_vim::{Clipboard, Input, Message, Mode, Place, Prompt, Query, Shared, Vim, VisualKind};
+use winc_vim::{
+    Clipboard, CommandWindowKind, Input, Message, Mode, Named, Place, Prompt, Query, Shared, Vim,
+    VisualKind,
+};
 
 pub(in crate::app) use command::VimFind;
 pub(crate) use command::VimList;
@@ -85,6 +89,21 @@ pub(crate) struct VimState {
     list_prefix: Option<char>,
     /// 文件树是否在可视选择中（`v`）。
     tree_visual: bool,
+    /// 自动切换输入法的状态。
+    im: im::ImSwitcher,
+    /// 本次按键的命令是否已自行滚动视口且不要求把光标滚回视野。
+    scrolled_no_reveal: bool,
+    /// 打开中的命令行窗口（`q:` / `q/` / `q?`）。
+    cmd_window: Option<CmdWindowState>,
+}
+
+/// 命令行窗口的状态。
+#[derive(Debug, Clone, Copy)]
+pub(in crate::app) struct CmdWindowState {
+    doc_id: DocumentId,
+    kind: CommandWindowKind,
+    origin_pane: winc_editor::panes::PaneId,
+    origin_doc: Option<DocumentId>,
 }
 
 /// 光标的形状。
@@ -259,6 +278,18 @@ impl App {
             };
             shared.ignore_case = self.config.vim_ignore_case == Some(true);
             shared.smart_case = self.config.vim_smart_case == Some(true);
+            shared.options.hlsearch = self.config.vim_hl_search.unwrap_or(true);
+            let leader = self.config.vim_leader.as_deref().unwrap_or("\\");
+            shared.leader = winc_vim::notation::parse(leader);
+            shared.easymotion = winc_vim::EasyMotionConfig {
+                enabled: self.config.vim_easymotion.enabled == Some(true),
+                keys: self
+                    .config
+                    .vim_easymotion
+                    .keys
+                    .clone()
+                    .unwrap_or_else(|| winc_vim::DEFAULT_EASYMOTION_KEYS.to_owned()),
+            };
             shared.set_mappings(self.vim_mappings());
         }
         self.refresh_vim_key_rows();
@@ -370,7 +401,16 @@ impl App {
         let modal = self.vim.as_ref().is_some_and(|state| {
             self.vim_applies() && (state.vim.mode() != Mode::Insert || state.vim.is_replace())
         });
-        match self.config.cursor_style.unwrap_or_default() {
+        let style = if self.vim.is_some() && self.vim_applies() {
+            self.config
+                .vim_cursor_style
+                .insert
+                .or(self.config.cursor_style)
+                .unwrap_or_default()
+        } else {
+            self.config.cursor_style.unwrap_or_default()
+        };
+        match style {
             _ if modal => None,
             CursorStyle::Line => None,
             CursorStyle::Block => Some(CaretShape::Block),
@@ -423,12 +463,36 @@ impl App {
                 }
                 _ => doc.selection.head.min(end),
             });
+        let to_shape = |style: CursorStyle| match style {
+            CursorStyle::Line => None,
+            CursorStyle::Block => Some(CaretShape::Block),
+            CursorStyle::Underline => Some(CaretShape::Underline),
+        };
         let shape = if self.focus != Focus::Editor || !self.window.focused {
             CaretShape::Hollow
-        } else if state.vim.is_operator_pending() || replace {
+        } else if state.vim.is_operator_pending() {
             CaretShape::Underline
+        } else if replace {
+            to_shape(
+                self.config
+                    .vim_cursor_style
+                    .replace
+                    .unwrap_or(CursorStyle::Underline),
+            )?
+        } else if state.vim.visual_kind().is_some() {
+            to_shape(
+                self.config
+                    .vim_cursor_style
+                    .visual
+                    .unwrap_or(CursorStyle::Block),
+            )?
         } else {
-            CaretShape::Block
+            to_shape(
+                self.config
+                    .vim_cursor_style
+                    .normal
+                    .unwrap_or(CursorStyle::Block),
+            )?
         };
         Some((pos, shape))
     }
@@ -442,6 +506,12 @@ impl App {
         }
         if !self.vim_applies() {
             return None;
+        }
+        if let Some(phase) = state.vim.easymotion_phase() {
+            return Some(match phase {
+                winc_vim::EasyMotionPhase::AwaitingChar => "-- EASYMOTION (char) --".to_owned(),
+                winc_vim::EasyMotionPhase::AwaitingLabel => "-- EASYMOTION --".to_owned(),
+            });
         }
         let mode = match (state.vim.mode(), state.vim.visual_kind()) {
             (Mode::Insert, _) if state.vim.is_replace() => t!("workspace-status-vim-replace"),
@@ -472,6 +542,52 @@ impl App {
             (false, false) => format!("-- {mode} --  {pending}"),
         };
         Some(text)
+    }
+
+    /// 返回当前文档上正在显示的 EasyMotion 跳转标记。
+    pub(crate) fn vim_easymotion_markers(&self) -> &[winc_vim::EasyMotionMarker] {
+        let Some(state) = &self.vim else {
+            return &[];
+        };
+        if !self.vim_applies() || state.side.is_some() {
+            return &[];
+        }
+        state.vim.easymotion_markers()
+    }
+
+    /// 返回 EasyMotion 标记配色：(背景色, 单字符前景色, 双字符首字色, 双字符次字色)。
+    pub(crate) fn vim_easymotion_colors(
+        &self,
+    ) -> (
+        cpui_render::Color,
+        cpui_render::Color,
+        cpui_render::Color,
+        cpui_render::Color,
+    ) {
+        let parse_hex = |s: Option<&str>, fallback: u32| {
+            let hex = s
+                .and_then(|raw| raw.trim().strip_prefix('#').or(Some(raw.trim())))
+                .filter(|h| h.len() == 6)
+                .and_then(|h| u32::from_str_radix(h, 16).ok())
+                .unwrap_or(fallback);
+            cpui_render::Color::hex(hex)
+        };
+        let em = &self.config.vim_easymotion;
+        (
+            parse_hex(em.marker_bg.as_deref(), 0x3a3f5a),
+            parse_hex(em.marker_fg_one.as_deref(), 0xffd700),
+            parse_hex(em.marker_fg_two_first.as_deref(), 0xffd700),
+            parse_hex(em.marker_fg_two_second.as_deref(), 0xffffff),
+        )
+    }
+
+    /// 根据当前 Vim 模式同步自动输入法切换。
+    fn vim_sync_im(&mut self) {
+        let Some(state) = &mut self.vim else {
+            return;
+        };
+        let mode = state.vim.mode();
+        state.im.on_mode(mode, &self.config.vim_auto_switch_im);
     }
 
     /// 返回宿主所需的视图参数。
@@ -534,6 +650,7 @@ impl App {
         state.highlight = false;
         state.previewed = None;
         state.map_deadline = None;
+        state.im.reset();
     }
 
     /// 在当前文档上以 `f` 操作 Vim 层，返回 `f` 的结果、期间产生的提示与留待应用执行的动作；
@@ -761,6 +878,16 @@ impl App {
         if !self.vim_applies() {
             return false;
         }
+        if self.vim_is_command_window_active()
+            && key == winc_vim::Key::named(Named::Enter)
+            && self.vim.as_ref().is_some_and(|state| {
+                state.vim.prompt().is_none()
+                    && matches!(state.vim.mode(), Mode::Normal | Mode::Insert | Mode::Visual)
+            })
+        {
+            self.vim_submit_command_window();
+            return true;
+        }
         let Some(mut state) = self.vim.take() else {
             return false;
         };
@@ -787,6 +914,7 @@ impl App {
             self.vim_open_prompt(prompt);
         }
         self.vim_await_mapping();
+        self.vim_sync_im();
         claimed
     }
 
@@ -831,6 +959,179 @@ impl App {
         self.vim = Some(state);
         self.vim_show_caret(in_side);
         self.request_redraw();
+    }
+
+    /// 文档 `id` 是否为当前打开的命令行窗口。
+    pub(in crate::app) fn vim_is_command_window(&self, id: DocumentId) -> bool {
+        self.vim
+            .as_ref()
+            .and_then(|state| state.cmd_window)
+            .is_some_and(|cw| cw.doc_id == id)
+    }
+
+    /// 当前活动文档是否为命令行窗口。
+    pub(in crate::app) fn vim_is_command_window_active(&self) -> bool {
+        self.editor
+            .active()
+            .is_some_and(|doc| self.vim_is_command_window(doc.id))
+    }
+
+    /// 打开命令行窗口（`q:`、`q/`、`q?` 或在输入条按 `Ctrl-F`）。
+    pub(in crate::app) fn vim_open_command_window(
+        &mut self,
+        kind: CommandWindowKind,
+        draft: Option<String>,
+    ) {
+        if let Some(existing) = self.vim.as_ref().and_then(|state| state.cmd_window) {
+            if self.editor.active().is_some_and(|doc| doc.id == existing.doc_id) {
+                return;
+            }
+            if let Some(index) = self.editor.index_of(existing.doc_id) {
+                self.activate_tab(index);
+                self.set_focus(Focus::Editor);
+                return;
+            }
+            if let Some(state) = &mut self.vim {
+                state.cmd_window = None;
+            }
+        }
+
+        let origin_pane = self.editor.panes.focused;
+        let origin_doc = self.editor.active().map(|doc| doc.id);
+
+        let mut lines: Vec<String> = {
+            let s = shared();
+            match kind {
+                CommandWindowKind::Command => s.command_history().to_vec(),
+                CommandWindowKind::SearchForward | CommandWindowKind::SearchBackward => {
+                    s.search_history().to_vec()
+                }
+            }
+        };
+        let draft_text = draft.unwrap_or_default();
+        let draft_chars = draft_text.chars().count();
+        lines.push(draft_text);
+        let mut text = lines.join("\n");
+        text.push('\n');
+
+        if origin_doc.is_some() {
+            self.split_editor(winc_editor::panes::Axis::Column);
+        }
+        let created_split = self.editor.panes.focused != origin_pane;
+        self.new_file_with_text(text, None);
+
+        let Some(doc_id) = self.editor.active().map(|doc| doc.id) else {
+            return;
+        };
+        if let Some(doc) = self.editor.active_mut() {
+            doc.title = Some(
+                match kind {
+                    CommandWindowKind::Command => "[Command Line]",
+                    CommandWindowKind::SearchForward | CommandWindowKind::SearchBackward => {
+                        "[Search History]"
+                    }
+                }
+                .to_owned(),
+            );
+            let last_line = doc.text().line_count().saturating_sub(2);
+            let line_start = doc.text().line_start(last_line);
+            let caret = line_start + draft_chars;
+            doc.selection = Selection::point(caret);
+        }
+        if created_split
+            && let Some(old_doc) = origin_doc
+            && let Some(idx) = self.editor.tabs().iter().position(|doc| doc.id == old_doc)
+        {
+            self.editor.close(idx);
+        }
+        if let Some(state) = &mut self.vim {
+            state.cmd_window = Some(CmdWindowState {
+                doc_id,
+                kind,
+                origin_pane,
+                origin_doc,
+            });
+        }
+        self.vim_sync();
+        self.ensure_caret_visible();
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 关闭命令行窗口 `id` 并恢复焦点到原窗格/文档。
+    pub(in crate::app) fn vim_close_command_window(&mut self, id: DocumentId) {
+        let cw = self
+            .vim
+            .as_mut()
+            .and_then(|state| state.cmd_window.take().filter(|cw| cw.doc_id == id));
+        self.discard_tab(id);
+        self.drop_empty_pane();
+        if let Some(cw) = cw {
+            self.focus_pane(cw.origin_pane);
+            if let Some(origin_doc) = cw.origin_doc
+                && self.editor.active().is_none_or(|doc| doc.id != origin_doc)
+                && let Some(idx) = self.editor.tabs().iter().position(|doc| doc.id == origin_doc)
+            {
+                self.activate_tab(idx);
+            }
+        }
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// 在命令行窗口中按回车：提取当前行、关闭窗口并在原文档执行命令或查找。
+    fn vim_submit_command_window(&mut self) {
+        let Some(cw) = self.vim.as_mut().and_then(|state| state.cmd_window.take()) else {
+            return;
+        };
+        let line_text = self
+            .editor
+            .active()
+            .filter(|doc| doc.id == cw.doc_id)
+            .map(|doc| {
+                let line = doc.text().line_of(doc.selection.head);
+                doc.text()
+                    .line_content(line)
+                    .slice()
+                    .to_string()
+                    .trim_end_matches(['\r', '\n'])
+                    .to_owned()
+            })
+            .unwrap_or_default();
+
+        self.discard_tab(cw.doc_id);
+        self.drop_empty_pane();
+        self.focus_pane(cw.origin_pane);
+        if let Some(origin_doc) = cw.origin_doc
+            && self.editor.active().is_none_or(|doc| doc.id != origin_doc)
+            && let Some(idx) = self.editor.tabs().iter().position(|doc| doc.id == origin_doc)
+        {
+            self.activate_tab(idx);
+        }
+        self.relayout();
+        self.vim_sync();
+
+        let Some(mut state) = self.vim.take() else {
+            return;
+        };
+        let lines = (self.editor.active()).map_or(0, |doc| doc.text().line_count());
+        let result = self.vim_with(&mut state, |vim, shared, host| {
+            vim.execute_command_window(shared, host, cw.kind, &line_text);
+        });
+        if cw.kind != CommandWindowKind::Command {
+            state.highlight = true;
+        }
+        state.previewed = None;
+        let prompt = state.vim.prompt();
+        self.vim = Some(state);
+        if let Some(((), messages, deferred)) = result {
+            self.vim_after(lines, messages, deferred);
+        }
+        if let Some(prompt) = prompt {
+            self.vim_open_prompt(prompt);
+        }
+        self.vim_await_mapping();
+        self.vim_sync_im();
     }
 
     /// 滚动到光标：差异中只读的一侧由差异视图滚动，其余由编辑区滚动。
@@ -957,7 +1258,11 @@ impl App {
         }
         // 滚动命令已把所在行放到指定的位置，不再为光标调整滚动位置；预览在排版之后滚动到光标
         // （见 [`App::follow_live_caret`]）。
-        if !revealed && !self.vim_in_preview() {
+        let no_reveal = self
+            .vim
+            .as_mut()
+            .is_some_and(|state| std::mem::take(&mut state.scrolled_no_reveal));
+        if !revealed && !no_reveal && !self.vim_in_preview() {
             self.ensure_caret_visible();
             self.vim_keep_margin();
         }
@@ -1165,5 +1470,24 @@ impl App {
             state.vim.cancel_pending();
         }
         Some(keys)
+    }
+}
+
+impl App {
+    /// 返回当前 Vim 模式名称，供 `when` 上下文表达式的 `vim.mode` 使用。
+    pub(in crate::app) fn vim_mode_name(&self) -> Option<&'static str> {
+        let vim = self.vim.as_ref()?;
+        Some(if self.focus == Focus::Prompt {
+            "CommandlineInProgress"
+        } else if self.focus == Focus::Search {
+            "SearchInProgressMode"
+        } else {
+            match vim.vim.mode() {
+                winc_vim::Mode::Normal => "Normal",
+                winc_vim::Mode::Insert => "Insert",
+                winc_vim::Mode::Visual => "Visual",
+                winc_vim::Mode::OperatorPending => "Normal",
+            }
+        })
     }
 }

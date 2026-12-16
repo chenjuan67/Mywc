@@ -54,6 +54,7 @@ impl App {
         let slot = super::appearance::configured_theme_slot(&config, &themes, dark);
         let palette = Arc::clone(&themes.list(dark)[slot].palette);
 
+        crate::icons::set_icon_theme(config.ui_icon_theme.as_deref());
         let mut app = Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
@@ -202,6 +203,7 @@ impl App {
             clipboard: Default::default(),
             snippet: None,
             vim: None,
+            user_keybindings: crate::app::input::keybindings::UserKeybindings::load(),
             bars: crate::app::editor::InputBars {
                 search: Search::default(),
                 find: Default::default(),

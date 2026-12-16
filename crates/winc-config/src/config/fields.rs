@@ -263,6 +263,7 @@ const UI: &[Field] = &[
         },
         write: |config| config.ui_background_opacity.map(number),
     },
+    string_field!("iconTheme", ui_icon_theme),
     Field {
         key: "backgroundFit",
         hint: Hint::String,
@@ -490,10 +491,19 @@ const VIM: &[Field] = &[
             config.vim_handle_keys.clear();
             for (key, owner) in keys {
                 let problems = &mut problems.key(key);
-                let key = key.trim().to_lowercase();
-                let vim = match owner.as_str() {
-                    Some("vim") => true,
-                    Some("app") => false,
+                let raw_key = key.trim().to_lowercase();
+                let key = if let Some(inner) = raw_key
+                    .strip_prefix("<c-")
+                    .and_then(|s| s.strip_suffix('>'))
+                    .filter(|s| s.chars().count() == 1)
+                {
+                    format!("ctrl+{inner}")
+                } else {
+                    raw_key
+                };
+                let vim = match (owner.as_str(), owner.as_bool()) {
+                    (Some("vim"), _) | (_, Some(true)) => true,
+                    (Some("app"), _) | (_, Some(false)) => false,
                     _ => {
                         let name = format!("{name}.{key}");
                         problems.push(t!("config-vim-handle-keys-invalid", name = name));
@@ -572,6 +582,217 @@ const VIM: &[Field] = &[
         },
         write: |config| config.vim_leader.clone().map(Json::String),
     },
+    bool_field!("hlSearch", vim_hl_search),
+    Field {
+        key: "cursorStyle",
+        hint: Hint::Object,
+        read: |config, value, name, problems| {
+            let Some(obj) = value.as_object() else {
+                problems.push(t!("config-not-object", name = name));
+                return;
+            };
+            let parse_style = |v: &Json| match v.as_str() {
+                Some("line") => Some(CursorStyle::Line),
+                Some("block") => Some(CursorStyle::Block),
+                Some("underline") => Some(CursorStyle::Underline),
+                _ => None,
+            };
+            config.vim_cursor_style = VimCursorStyle::default();
+            for (k, v) in obj {
+                match k.as_str() {
+                    "normal" => config.vim_cursor_style.normal = parse_style(v),
+                    "insert" => config.vim_cursor_style.insert = parse_style(v),
+                    "replace" => config.vim_cursor_style.replace = parse_style(v),
+                    "visual" => config.vim_cursor_style.visual = parse_style(v),
+                    _ => problems.key(k).unknown(
+                        k,
+                        ["normal", "insert", "replace", "visual"],
+                        t!("config-unknown-key", key = k.as_str()),
+                    ),
+                }
+            }
+        },
+        write: |config| {
+            if config.vim_cursor_style.is_empty() {
+                return None;
+            }
+            let name = |s: CursorStyle| match s {
+                CursorStyle::Line => "line",
+                CursorStyle::Block => "block",
+                CursorStyle::Underline => "underline",
+            };
+            let mut entries = Vec::new();
+            if let Some(s) = config.vim_cursor_style.normal {
+                entries.push(("normal".to_owned(), Json::String(name(s).to_owned())));
+            }
+            if let Some(s) = config.vim_cursor_style.insert {
+                entries.push(("insert".to_owned(), Json::String(name(s).to_owned())));
+            }
+            if let Some(s) = config.vim_cursor_style.replace {
+                entries.push(("replace".to_owned(), Json::String(name(s).to_owned())));
+            }
+            if let Some(s) = config.vim_cursor_style.visual {
+                entries.push(("visual".to_owned(), Json::String(name(s).to_owned())));
+            }
+            Some(Json::object(entries))
+        },
+    },
+    Field {
+        key: "easymotion",
+        hint: Hint::Object,
+        read: |config, value, name, problems| {
+            if let Some(enabled) = value.as_bool() {
+                config.vim_easymotion.enabled = Some(enabled);
+                return;
+            }
+            let Some(obj) = value.as_object() else {
+                problems.push(t!("config-not-object", name = name));
+                return;
+            };
+            config.vim_easymotion = VimEasyMotion::default();
+            for (k, v) in obj {
+                match k.as_str() {
+                    "enabled" | "enable" => config.vim_easymotion.enabled = v.as_bool(),
+                    "keys" => {
+                        config.vim_easymotion.keys = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    "markerBackgroundColor" => {
+                        config.vim_easymotion.marker_bg = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    "markerForegroundColorOneChar" => {
+                        config.vim_easymotion.marker_fg_one = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    "markerForegroundColorTwoCharFirst" => {
+                        config.vim_easymotion.marker_fg_two_first = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    "markerForegroundColorTwoCharSecond" => {
+                        config.vim_easymotion.marker_fg_two_second = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    _ => problems.key(k).unknown(
+                        k,
+                        [
+                            "enabled",
+                            "keys",
+                            "markerBackgroundColor",
+                            "markerForegroundColorOneChar",
+                            "markerForegroundColorTwoCharFirst",
+                            "markerForegroundColorTwoCharSecond",
+                        ],
+                        t!("config-unknown-key", key = k.as_str()),
+                    ),
+                }
+            }
+        },
+        write: |config| {
+            let em = &config.vim_easymotion;
+            if em.is_empty() {
+                return None;
+            }
+            let mut entries = Vec::new();
+            if let Some(enabled) = em.enabled {
+                entries.push(("enabled".to_owned(), Json::Bool(enabled)));
+            }
+            if let Some(keys) = &em.keys {
+                entries.push(("keys".to_owned(), Json::String(keys.clone())));
+            }
+            if let Some(c) = &em.marker_bg {
+                entries.push(("markerBackgroundColor".to_owned(), Json::String(c.clone())));
+            }
+            if let Some(c) = &em.marker_fg_one {
+                entries.push((
+                    "markerForegroundColorOneChar".to_owned(),
+                    Json::String(c.clone()),
+                ));
+            }
+            if let Some(c) = &em.marker_fg_two_first {
+                entries.push((
+                    "markerForegroundColorTwoCharFirst".to_owned(),
+                    Json::String(c.clone()),
+                ));
+            }
+            if let Some(c) = &em.marker_fg_two_second {
+                entries.push((
+                    "markerForegroundColorTwoCharSecond".to_owned(),
+                    Json::String(c.clone()),
+                ));
+            }
+            Some(Json::object(entries))
+        },
+    },
+    Field {
+        key: "autoSwitchInputMethod",
+        hint: Hint::Object,
+        read: |config, value, name, problems| {
+            let Some(obj) = value.as_object() else {
+                problems.push(t!("config-not-object", name = name));
+                return;
+            };
+            config.vim_auto_switch_im = VimAutoSwitchIm::default();
+            for (k, v) in obj {
+                match k.as_str() {
+                    "enable" | "enabled" => config.vim_auto_switch_im.enable = v.as_bool(),
+                    "defaultIM" => {
+                        config.vim_auto_switch_im.default_im = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    "obtainIMCmd" => {
+                        config.vim_auto_switch_im.obtain_im_cmd = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    "switchIMCmd" => {
+                        config.vim_auto_switch_im.switch_im_cmd = v
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned);
+                    }
+                    _ => problems.key(k).unknown(
+                        k,
+                        ["enable", "defaultIM", "obtainIMCmd", "switchIMCmd"],
+                        t!("config-unknown-key", key = k.as_str()),
+                    ),
+                }
+            }
+        },
+        write: |config| {
+            let im = &config.vim_auto_switch_im;
+            if im.is_empty() {
+                return None;
+            }
+            let mut entries = Vec::new();
+            if let Some(enable) = im.enable {
+                entries.push(("enable".to_owned(), Json::Bool(enable)));
+            }
+            if let Some(default_im) = &im.default_im {
+                entries.push(("defaultIM".to_owned(), Json::String(default_im.clone())));
+            }
+            if let Some(obtain) = &im.obtain_im_cmd {
+                entries.push(("obtainIMCmd".to_owned(), Json::String(obtain.clone())));
+            }
+            if let Some(switch) = &im.switch_im_cmd {
+                entries.push(("switchIMCmd".to_owned(), Json::String(switch.clone())));
+            }
+            Some(Json::object(entries))
+        },
+    },
     Field {
         // 数组的每一项是一条映射；写法有误的项逐个报告并忽略。
         key: "keys",
@@ -582,6 +803,17 @@ const VIM: &[Field] = &[
                 problems.push(t!("config-vim-keys-invalid", name = name));
                 return;
             };
+            let join_seq = |v: &Json| -> Option<String> {
+                if let Some(s) = v.as_str() {
+                    return (!s.is_empty()).then(|| s.to_owned());
+                }
+                let arr = v.as_array()?;
+                let mut out = String::new();
+                for elem in arr {
+                    out.push_str(elem.as_str()?);
+                }
+                (!out.is_empty()).then_some(out)
+            };
             for (index, item) in items.iter().enumerate() {
                 let problems = &mut problems.index(index);
                 let Some(fields) = item.as_object() else {
@@ -591,44 +823,93 @@ const VIM: &[Field] = &[
                     ));
                     continue;
                 };
-                for field in fields
-                    .keys()
-                    .filter(|k| !matches!(k.as_str(), "mode" | "keys" | "to"))
-                {
+                for field in fields.keys().filter(|k| {
+                    !matches!(
+                        k.as_str(),
+                        "mode" | "keys" | "before" | "to" | "after" | "command" | "commands" | "remap"
+                    )
+                }) {
                     problems.key(field).unknown(
                         field,
-                        ["mode", "keys", "to"],
+                        ["mode", "keys", "to", "after", "commands", "remap"],
                         t!("config-unknown-key", key = field.as_str()),
                     );
                 }
-                let text = |key: &str| item.get(key)?.as_str().filter(|text| !text.is_empty());
-                let mode = text("mode").and_then(|mode| {
-                    let mut names = VimMapMode::NAMES.iter();
-                    names.find(|(_, name)| *name == mode).map(|(mode, _)| *mode)
-                });
-                match (mode, text("keys"), text("to")) {
-                    (Some(mode), Some(keys), Some(to)) => config.vim_keys.push(VimMapping {
+                let mode = item
+                    .get("mode")
+                    .and_then(Json::as_str)
+                    .and_then(|mode| {
+                        VimMapMode::NAMES
+                            .iter()
+                            .find(|(_, name)| *name == mode)
+                            .map(|(mode, _)| *mode)
+                    });
+                let keys = item
+                    .get("keys")
+                    .or_else(|| item.get("before"))
+                    .and_then(join_seq);
+                let to = item
+                    .get("to")
+                    .or_else(|| item.get("after"))
+                    .and_then(join_seq);
+                let mut commands = Vec::new();
+                if let Some(cmd) = item.get("command").and_then(Json::as_str)
+                    && !cmd.is_empty()
+                {
+                    commands.push(cmd.to_owned());
+                }
+                if let Some(arr) = item.get("commands").and_then(Json::as_array) {
+                    for elem in arr {
+                        if let Some(cmd) = elem.as_str().filter(|s| !s.is_empty()) {
+                            commands.push(cmd.to_owned());
+                        }
+                    }
+                }
+                let remap = item.get("remap").and_then(Json::as_bool).unwrap_or(false);
+                if let (Some(mode), Some(keys), true) =
+                    (mode, keys.as_deref(), to.is_some() || !commands.is_empty())
+                {
+                    config.vim_keys.push(VimMapping {
                         mode,
                         keys: keys.to_owned(),
-                        to: to.to_owned(),
-                    }),
-                    _ => {
-                        for field in ["mode", "keys", "to"] {
-                            if !fields.contains_key(field) {
+                        to: to.unwrap_or_default(),
+                        commands,
+                        remap,
+                    });
+                } else {
+                        if !fields.contains_key("mode") {
+                            problems
+                                .key("mode")
+                                .on_key(t!("config-missing-field", key = "mode"));
+                        } else if mode.is_none() {
+                            problems
+                                .key("mode")
+                                .push(t!("config-vim-keys-invalid", name = name));
+                        }
+                        if !fields.contains_key("keys") && !fields.contains_key("before") {
+                            problems
+                                .key("keys")
+                                .on_key(t!("config-missing-field", key = "keys"));
+                        } else if keys.is_none() {
+                            problems
+                                .key("keys")
+                                .push(t!("config-item-not-non-empty-string", name = name));
+                        }
+                        if to.is_none() && commands.is_empty() {
+                            if !fields.contains_key("to")
+                                && !fields.contains_key("after")
+                                && !fields.contains_key("command")
+                                && !fields.contains_key("commands")
+                            {
                                 problems
-                                    .key(field)
-                                    .on_key(t!("config-missing-field", key = field));
-                            } else if field == "mode" && mode.is_none() {
+                                    .key("to")
+                                    .on_key(t!("config-missing-field", key = "to"));
+                            } else {
                                 problems
-                                    .key(field)
-                                    .push(t!("config-vim-keys-invalid", name = name));
-                            } else if text(field).is_none() {
-                                problems
-                                    .key(field)
+                                    .key("to")
                                     .push(t!("config-item-not-non-empty-string", name = name));
                             }
                         }
-                    }
                 }
             }
         },
@@ -641,11 +922,30 @@ const VIM: &[Field] = &[
                 let mode = names
                     .find(|(mode, _)| *mode == mapping.mode)
                     .map_or("normal", |(_, name)| *name);
-                Json::object([
+                let mut entries = vec![
                     ("mode".to_owned(), Json::String(mode.to_owned())),
                     ("keys".to_owned(), Json::String(mapping.keys.clone())),
-                    ("to".to_owned(), Json::String(mapping.to.clone())),
-                ])
+                ];
+                if !mapping.to.is_empty() {
+                    entries.push(("to".to_owned(), Json::String(mapping.to.clone())));
+                }
+                if !mapping.commands.is_empty() {
+                    entries.push((
+                        "commands".to_owned(),
+                        Json::Array(
+                            mapping
+                                .commands
+                                .iter()
+                                .cloned()
+                                .map(Json::String)
+                                .collect(),
+                        ),
+                    ));
+                }
+                if mapping.remap {
+                    entries.push(("remap".to_owned(), Json::Bool(true)));
+                }
+                Json::object(entries)
             };
             Some(Json::Array(config.vim_keys.iter().map(item).collect()))
         },

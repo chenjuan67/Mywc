@@ -317,6 +317,10 @@ impl App {
                 winc_config::SmoothCaret::ALL.get(i)
                     == Some(&self.config.smooth_caret_movement.unwrap_or_default())
             }
+            MenuCommand::CursorVfx(i) => {
+                winc_config::CursorVfx::ALL.get(i)
+                    == Some(&self.config.cursor_vfx.unwrap_or_default())
+            }
             MenuCommand::ProxyMode(mode) => self.proxy_mode() == mode,
             MenuCommand::DefaultShell(i) => {
                 let listed = i.and_then(|i| self.menu_shells().into_iter().nth(i));

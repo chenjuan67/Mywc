@@ -1,0 +1,461 @@
+{
+  "vim": {
+    "enabled": true,
+    "timeoutLen": 400,
+    "leader": "<Space>",
+    "clipboard": "always",
+    "hlSearch": true,
+    "ignoreCase": true,
+    "smartCase": true,
+    "cursorStyle": {
+      "normal": "block",
+      "insert": "line",
+      "replace": "underline",
+      "visual": "block"
+    },
+    "easymotion": {
+      "enabled": true,
+      "keys": "jkluiophnmvc,asdfgwer",
+      "markerBackgroundColor": "#3a3f5a",
+      "markerForegroundColorOneChar": "#ffd700",
+      "markerForegroundColorTwoCharFirst": "#ffd700",
+      "markerForegroundColorTwoCharSecond": "#ffffff"
+    },
+    "autoSwitchInputMethod": {
+      "enable": true,
+      "defaultIM": "1033",
+      "obtainIMCmd": "D:\\SoftWare\\im-select\\im-select.exe",
+      "switchIMCmd": "D:\\SoftWare\\im-select\\im-select.exe {im}"
+    },
+    "handleKeys": {
+      "<C-c>": false,
+      "<C-v>": true,
+      "<C-x>": false,
+      "<C-j>": false,
+      "<C-f>": false,
+      "<C-p>": false,
+      "<C-u>": false,
+      "<C-b>": false,
+      "<C-e>": false,
+      "<C-a>": true,
+      "<C-w>": true,
+      "<C-d>": false,
+      "<C-s>": false,
+      "<C-z>": false
+    },
+    "keys": [
+      {
+        "mode": "operator",
+        "keys": "L",
+        "to": "$"
+      },
+      {
+        "mode": "operator",
+        "keys": "H",
+        "to": "^"
+      },
+      {
+        "mode": "normal",
+        "keys": "<CR>",
+        "to": "i <Esc>i"
+      },
+      {
+        "mode": "normal",
+        "keys": "H",
+        "to": "^"
+      },
+      {
+        "mode": "normal",
+        "keys": "L",
+        "to": "$"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>t",
+        "commands": [
+          "workbench.action.terminal.selectAll",
+          "workbench.action.terminal.copySelection",
+          "workbench.action.terminal.clearSelection"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>p",
+        "commands": [
+          "workbench.action.showCommands"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>9",
+        "to": "ciW()<Esc>P"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>{",
+        "to": "ciW{}<Esc>P"
+      },
+      {
+        "mode": "normal",
+        "keys": "\"",
+        "to": "ciW\"\"<Esc>P"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>'",
+        "to": "ciW''<Esc>P"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>[",
+        "to": "ciW[]<Esc>P"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>k",
+        "to": "15k"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>j",
+        "commands": [
+          "editorScroll:up"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>h",
+        "commands": [
+          "workbench.action.focusLeftGroup"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>l",
+        "commands": [
+          "workbench.action.focusRightGroup"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>z",
+        "commands": [
+          "undo"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "=",
+        "commands": [
+          "editor.action.fontZoomIn"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "-",
+        "commands": [
+          "editor.action.fontZoomOut"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>v",
+        "commands": [
+          "workbench.action.splitEditor",
+          "workbench.action.closeSidebar"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>o",
+        "commands": [
+          "workbench.action.quickOpen"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>e",
+        "commands": [
+          "workbench.view.explorer",
+          "workbench.files.action.focusFilesExplorer"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>b",
+        "commands": [
+          "editor.action.jumpToBracket"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>r",
+        "commands": [
+          "editor.action.rename"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>y",
+        "to": "mayyp`a"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>f",
+        "to": "<leader><leader>s"
+      },
+      {
+        "mode": "normal",
+        "keys": "<BS>",
+        "commands": [
+          "editor.action.outdentLines"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "'",
+        "to": "`"
+      },
+      {
+        "mode": "normal",
+        "keys": "<Tab>",
+        "to": ">>"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>i",
+        "to": "<leader><leader>b"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>,",
+        "to": "<leader><leader>w"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>a",
+        "commands": [
+          "editor.action.quickFix"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>s",
+        "commands": [
+          "workbench.action.files.save"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>c",
+        "to": ":%y<CR>"
+      },
+      {
+        "mode": "normal",
+        "keys": "gd",
+        "after": "md",
+        "commands": [
+          "editor.action.revealDefinition"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "gr",
+        "after": "mr",
+        "commands": [
+          "editor.action.referenceSearch.trigger"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "gi",
+        "after": "mi",
+        "commands": [
+          "editor.action.goToImplementation"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "gy",
+        "commands": [
+          "editor.action.goToTypeDefinition"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "gp",
+        "commands": [
+          "editor.action.peekDefinition"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "ge",
+        "commands": [
+          "go-to-next-error.nextInFiles.error"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "gn",
+        "commands": [
+          "workbench.action.navigateForward"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "go",
+        "commands": [
+          "workbench.action.navigateBack"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "J",
+        "to": "5j"
+      },
+      {
+        "mode": "normal",
+        "keys": "K",
+        "to": "5k"
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>q",
+        "commands": [
+          "workbench.action.closeAllEditors"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>x",
+        "commands": [
+          "workbench.action.closeEditorsInGroup"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>d",
+        "commands": [
+          "editor.action.insertCursorBelow"
+        ]
+      },
+      {
+        "mode": "normal",
+        "keys": "<leader>u",
+        "to": "<C-u>"
+      },
+      {
+        "mode": "insert",
+        "keys": "jk",
+        "to": "<Esc>l",
+        "remap": true
+      },
+      {
+        "mode": "visual",
+        "keys": "p",
+        "to": "pgvy"
+      },
+      {
+        "mode": "visual",
+        "keys": "<leader>k",
+        "to": "15k"
+      },
+      {
+        "mode": "visual",
+        "keys": "<leader>j",
+        "commands": [
+          "editorScroll:up"
+        ]
+      },
+      {
+        "mode": "visual",
+        "keys": "<BS>",
+        "commands": [
+          "editor.action.outdentLines"
+        ]
+      },
+      {
+        "mode": "visual",
+        "keys": "<Tab>",
+        "commands": [
+          "editor.action.indentLines"
+        ]
+      },
+      {
+        "mode": "visual",
+        "keys": "J",
+        "to": "5j"
+      },
+      {
+        "mode": "visual",
+        "keys": "K",
+        "to": "5k"
+      },
+      {
+        "mode": "visual",
+        "keys": "H",
+        "to": "^"
+      },
+      {
+        "mode": "visual",
+        "keys": "L",
+        "to": "$"
+      },
+      {
+        "mode": "visual",
+        "keys": "<leader>i",
+        "to": "<leader><leader>b",
+        "remap": true
+      },
+      {
+        "mode": "visual",
+        "keys": "<leader>,",
+        "to": "<leader><leader>e",
+        "remap": true
+      }
+    ]
+  },
+  "editor": {
+    "smoothCaretMovement": "kitty",
+    "cursorVfx": "off",
+    "font": "JetBrainsMonoNL Nerd Font",
+    "size": 20,
+    "cursorBlinking": false,
+    "cursorAnimation": {
+      "duration": 120,
+      "neovide": {
+        "leadMs": 52,
+        "trailMs": 145,
+        "opacity": 0.82
+      },
+      "kitty": {
+        "fastMs": 60,
+        "slowMs": 220,
+        "threshold": 2,
+        "opacity": 0.55,
+        "color": ""
+      }
+    },
+    "diagnosticUnderline": "curly-dashed"
+  },
+  "terminal": {
+    "font": "JetBrainsMonoNL Nerd Font",
+    "size": 18,
+    "enabled": true
+  },
+  "ui": {
+    "size": 20,
+    "iconTheme": "vscode-icons"
+  },
+  "markdown": {
+    "size": 16
+  },
+  "keymap": "vscode",
+  "lsp": {
+    "enabled": true
+  },
+  "git": {
+    "enabled": true
+  }
+}

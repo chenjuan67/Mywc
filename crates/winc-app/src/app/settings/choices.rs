@@ -263,6 +263,21 @@ impl App {
     /// 设置光标移动的动画方式，并写回配置。
     pub(in crate::app) fn set_smooth_caret(&mut self, style: winc_config::SmoothCaret) {
         self.config.smooth_caret_movement = Some(style);
+        self.settings.listed.smooth_caret = style;
+        self.motion.caret_motion = None;
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设置 Neovide 风格的光标特效，并写回配置。
+    pub(in crate::app) fn set_cursor_vfx(&mut self, vfx: winc_config::CursorVfx) {
+        self.config.cursor_vfx = Some(vfx);
+        if vfx != winc_config::CursorVfx::Off
+            && self.config.smooth_caret_movement.unwrap_or_default()
+                == winc_config::SmoothCaret::Off
+        {
+            self.config.smooth_caret_movement = Some(winc_config::SmoothCaret::Neovide);
+        }
         self.motion.caret_motion = None;
         self.save_config();
         self.request_redraw();
